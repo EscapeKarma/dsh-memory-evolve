@@ -4,6 +4,17 @@ All version changes for this repository, in reverse chronological order.
 
 > [中文](CHANGELOG.md)
 
+## 2026-12-02 · v0.7.3 (license detection fix + context access hardening)
+
+### Fixed
+
+- **GitHub no longer reports “license: not identifiable by github”**: since v0.2.0 the fork note was inlined into `LICENSE`, which broke licensee's MIT detection. `LICENSE` is back to the MIT text (keeping the original `Copyright (c) 2026 dsh-external` plus the fork copyright line); the fork provenance moved to a new `NOTICE` file. `package.json` still declares `license: MIT`.
+- Logger resolution in `lib/advisor/index.js` and `lib/index.js` now goes through `ctx.get('logger')` with a `try/catch` fallback instead of reading `ctx.logger` directly. The Cordis 4 Context is a Proxy: reading a property that is not declared in `inject` throws, and a throw inside `apply()` prevents the whole plugin from loading (same class of bug as issue #112).
+
+### Tests
+
+- New `tests/ctx-service-access.test.js` (4 cases): static scan over `lib/` forbidding direct `ctx.root` reads, forbidding `?? ctx.xxx` fallbacks, keeping `root` out of `inject`, and requiring `catch` on advisor's llm/root/logger resolution paths. Local test rigs are plain objects (not Proxies), so only a static guard can catch this class of bug.
+
 ## 2026-11-27 · v0.7.2 (skin-safe surfaces: opaque panels when a skin is active)
 
 ### Added

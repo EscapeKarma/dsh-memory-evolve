@@ -4,6 +4,17 @@
 
 > [English](CHANGELOG.en.md)
 
+## 2026-12-02 · v0.7.3（许可证识别修复 + 上下文访问加固）
+
+### 修复
+
+- **GitHub 不再显示 “license: not identifiable by github”**：v0.2.0 起 `LICENSE` 里夹了 fork 说明段落，licensee 无法把它识别为标准 MIT 文本。现在 `LICENSE` 恢复 MIT 原文（保留原作者的 `Copyright (c) 2026 dsh-external` 与 fork 的版权行），fork 由来与贡献说明移到新增的 `NOTICE` 文件；`package.json` 的 `license: MIT` 不变。
+- `lib/advisor/index.js` 与 `lib/index.js` 的 logger 解析改为 `ctx.get('logger')` + `try/catch` 降级（不再直接读 `ctx.logger`）。Cordis 4 的 Context 是 Proxy，读未在 `inject` 里声明的属性会抛错——与 issue #112 同一类，异常发生在 `apply()` 时会让整个插件不加载。
+
+### 测试
+
+- 新增 `tests/ctx-service-access.test.js`（4 例）：静态扫描 `lib/`，禁止直接读 `ctx.root`、禁止用 `?? ctx.xxx` 做降级回退、`inject` 里不得出现 `root`、advisor 的 llm/root/logger 三条路径必须带 `catch`。这类问题在本地测试里看不出来（测试桩不是 Proxy），只能靠这条护栏兜住。
+
 ## 2026-11-27 · v0.7.2（皮肤兼容表面：装了皮肤时面板自动加不透明底）
 
 ### 新增
