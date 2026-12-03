@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-12-03 · v0.7.5 (panel "Open file" no longer fails silently on machines without a default program)
+
+### Fixed
+
+- The panel's "Open file" button did nothing while claiming "Opened with the system tool": when `.md` has no default program, `explorer <file>` exits silently and `cmd /c start` does not show the "How do you want to open this file?" dialog from a console-less host. The action is now split into three explicit modes: `open` (system default, **falls back to Notepad when no association exists**), `select` (show in folder, works for any extension), `notepad` (text fallback).
+- Starting a process is no longer reported as success: `/api/reveal` returns the action actually taken (`mode`) and the reason (`reason`), so the panel can say exactly what happened ("opened in Notepad" instead of pretending the system program ran).
+- Two new entry points on the file card: "Show in folder" and "Open in Notepad".
+
+### Tests
+
+- New `tests/reveal-mode.test.js` (10 cases): no-association fallback, association path, `explorer /select`, directories, macOS `open -R`, association cache, mode whitelist, source contract.
+- Full suite 1155 tests / 1154 passing / 0 failing / 1 skipped.
+
 All version changes for this repository, in reverse chronological order.
 
 > [中文](CHANGELOG.md)
