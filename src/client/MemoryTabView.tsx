@@ -413,7 +413,9 @@ export function MemoryTabView(props: ConvViewProps & MemoryTabViewProps): JSX.El
     }, 3500)
   }
 
-  const openWithSystem = (row: MemoryFileRow): void => {
+  // 三种显式打开方式：open 系统默认程序（.md 无关联时后端自动改记事本）、
+  // select 在文件夹中显示（任何扩展名都有效）、notepad 记事本兜底。
+  const openWithSystem = (row: MemoryFileRow, mode: 'open' | 'select' | 'notepad' = 'open'): void => {
     const target = row.key === 'memory' ? 'memoryFile'
       : row.key === 'user' ? 'userFile'
         : row.key === 'daily' ? 'dailyFile'
@@ -423,9 +425,19 @@ export function MemoryTabView(props: ConvViewProps & MemoryTabViewProps): JSX.El
                 : row.key === 'archive-key' ? 'projectsDir'
                   : 'agentsFile'
     // 有具体路径时直接打开那一行对应的文件（不存在则打开所在目录）；没有才退回按 target 猜。
-    const payload = typeof row.path === 'string' && row.path !== '' ? { target: 'path', path: row.path } : { target }
-    void api<{ ok: boolean }>('/api/reveal', { method: 'POST', body: JSON.stringify(payload) })
-      .then(() => flash(t('memoryTab.opened')))
+    const payload = typeof row.path === 'string' && row.path !== ''
+      ? { target: 'path', path: row.path, mode }
+      : { target, mode }
+    void api<{ ok: boolean; mode?: string; reason?: string | null }>('/api/reveal', { method: 'POST', body: JSON.stringify(payload) })
+      .then((result) => {
+        // 后端回报「实际做了什么」：无关联的 .md 会被改成记事本，提示要说清楚，
+        // 否则用户以为「已用系统工具打开」却又看不到窗口。
+        if (result.mode === 'notepad') {
+          flash(t(result.reason === 'no-association' ? 'memoryTab.openedNotepadFallback' : 'memoryTab.openedNotepad'))
+          return
+        }
+        flash(t(result.mode === 'select' ? 'memoryTab.revealed' : 'memoryTab.opened'))
+      })
       .catch((error: Error) => setNotice({ kind: 'error', text: error.message }))
   }
 
@@ -741,8 +753,14 @@ export function MemoryTabView(props: ConvViewProps & MemoryTabViewProps): JSX.El
                 {activeRow.path !== undefined && <span className="mt-card-path" title={activeRow.path}>{activeRow.path}</span>}
                 {activeRow.available && (
                   <span className="mt-card-actions">
-                    <button type="button" className="mt-btn" onClick={() => openWithSystem(activeRow)}>
+                    <button type="button" className="mt-btn" onClick={() => openWithSystem(activeRow, 'open')}>
                       {t('memoryTab.open')}
+                    </button>
+                    <button type="button" className="mt-btn" onClick={() => openWithSystem(activeRow, 'select')}>
+                      {t('memoryTab.revealInFolder')}
+                    </button>
+                    <button type="button" className="mt-btn" onClick={() => openWithSystem(activeRow, 'notepad')}>
+                      {t('memoryTab.openNotepad')}
                     </button>
                   </span>
                 )}
