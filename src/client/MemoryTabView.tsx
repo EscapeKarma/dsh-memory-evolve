@@ -170,7 +170,10 @@ async function api<T>(path: string, init?: RequestInit): Promise<T> {
   })
   if (!res.ok) {
     const body = await res.json().catch(() => ({}))
-    throw new Error(body.error ?? `HTTP ${res.status}`)
+    const error = new Error(body.error ?? `HTTP ${res.status}`) as Error & { status?: number }
+    // 404 往往意味着宿主还跑着旧版后端（客户端包已更新、进程没重启）
+    error.status = res.status
+    throw error
   }
   return res.json() as Promise<T>
 }
@@ -432,7 +435,15 @@ export function MemoryTabView(props: ConvViewProps & MemoryTabViewProps): JSX.El
       `/api/file-content?path=${encodeURIComponent(row.path)}`,
     )
       .then((result) => setPreview({ path: result.path, content: result.content, bytes: result.bytes }))
-      .catch((error: Error) => setNotice({ kind: 'error', text: error.message }))
+      .catch((error: Error & { status?: number }) => {
+        // 宿主没重启时后端仍是旧版本（没有这个路由），直接说清楚该怎么做，
+        // 而不是把 404 的原始文案 "not found" 甩给用户。
+        if (error.status === 404) {
+          setNotice({ kind: 'error', text: t('memoryTab.previewServerOutdated') })
+          return
+        }
+        setNotice({ kind: 'error', text: error.message })
+      })
       .finally(() => setPreviewLoading(false))
   }
 
@@ -785,7 +796,7 @@ export function MemoryTabView(props: ConvViewProps & MemoryTabViewProps): JSX.El
                 {activeRow.path !== undefined && <span className="mt-card-path" title={activeRow.path}>{activeRow.path}</span>}
                 {activeRow.available && (
                   <span className="mt-card-actions">
-                    <button type="button" className="mt-btn mt-btn-primary" disabled={previewLoading} onClick={() => openPreview(activeRow)}>
+                    <button type="button" className="mt-btn" disabled={previewLoading} onClick={() => openPreview(activeRow)}>
                       {previewLoading ? t('memoryTab.previewLoading') : t('memoryTab.preview')}
                     </button>
                     <button type="button" className="mt-btn" onClick={() => openWithSystem(activeRow, 'select')}>

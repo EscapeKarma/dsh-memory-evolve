@@ -1,5 +1,22 @@
 # Changelog
 
+## 2026-12-04 · v0.7.7
+
+### Fixed
+
+- The Preview button showed a bare `not found` when the host had not been restarted: a 404 now maps to "the plugin backend is still an older version — fully quit DSH (including the tray icon) and open it again".
+  - Happens when you refresh the page after an update: the client bundle is new, but the host process still runs the old code, so the new route is missing.
+- The Preview button no longer uses the primary style: it previously shared the highlight blue with the selected tab, which looked like two buttons were active at once.
+
+### Docs
+
+- README preview FAQ now mentions the restart hint for an outdated backend.
+
+### Tests
+
+- `tests/reveal-mode.test.js` gains contract checks: the preview button must not use `mt-btn-primary`, and the view must handle `404` with the restart hint.
+- Full suite: 1160 tests / 1159 pass / 0 fail / 1 skipped.
+
 ## 2026-12-03 · v0.7.6 (memory panel: in-panel preview)
 
 ### Fixed

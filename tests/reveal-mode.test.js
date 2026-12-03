@@ -95,6 +95,11 @@ test('源码契约：api 校验 mode 并回传实际动作，面板提供三个�
   // 0.7.6 起面板主按钮是「预览」（宿主读文件、自己渲染），外部打开降为次要入口：
   // select 仍走 explorer，open 仍走系统默认程序；记事本模式只在后端保底。
   assert.match(view, /t\('memoryTab\.preview'\)/)
+  // 预览是普通按钮：主色按钮会和左侧选中的标签页混成「两个都亮着」。
+  assert.doesNotMatch(view, /className="mt-btn mt-btn-primary"[^>]*openPreview/)
+  // 宿主没重启时后端没有这个路由，必须给出可操作的提示而不是 404 原文。
+  assert.match(view, /error\.status === 404/)
+  assert.match(view, /memoryTab\.previewServerOutdated/)
   assert.match(view, /openWithSystem\(activeRow, 'select'\)/)
   assert.match(view, /openWithSystem\(activeRow, 'open'\)/)
   assert.match(view, /memoryTab\.openedNotepadFallback/)
