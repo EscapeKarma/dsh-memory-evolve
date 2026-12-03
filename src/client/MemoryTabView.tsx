@@ -422,7 +422,9 @@ export function MemoryTabView(props: ConvViewProps & MemoryTabViewProps): JSX.El
               : row.key === 'archive-user' ? 'archiveUserFile'
                 : row.key === 'archive-key' ? 'projectsDir'
                   : 'agentsFile'
-    void api<{ ok: boolean }>('/api/reveal', { method: 'POST', body: JSON.stringify({ target }) })
+    // 有具体路径时直接打开那一行对应的文件（不存在则打开所在目录）；没有才退回按 target 猜。
+    const payload = typeof row.path === 'string' && row.path !== '' ? { target: 'path', path: row.path } : { target }
+    void api<{ ok: boolean }>('/api/reveal', { method: 'POST', body: JSON.stringify(payload) })
       .then(() => flash(t('memoryTab.opened')))
       .catch((error: Error) => setNotice({ kind: 'error', text: error.message }))
   }

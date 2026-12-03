@@ -15,6 +15,18 @@ All version changes for this repository, in reverse chronological order.
 
 - New `tests/ctx-service-access.test.js` (4 cases): static scan over `lib/` forbidding direct `ctx.root` reads, forbidding `?? ctx.xxx` fallbacks, keeping `root` out of `inject`, and requiring `catch` on advisor's llm/root/logger resolution paths. Local test rigs are plain objects (not Proxies), so only a static guard can catch this class of bug.
 
+## 2026-12-03 · v0.7.4 (fix: the panel's "open file" button did nothing)
+
+### Fixed
+
+- Each row's "open file" button now opens **the file of that row** instead of a directory guessed from the target (the project log row used to open the `projects` root, which only lists hash directories and looks like nothing happened). Missing files fall back to their containing directory.
+- On Windows, files are opened through ShellExecute (`cmd /c start "" <path>`) instead of `explorer <file>`: with no file association the OS shows the "choose an app" dialog, which is at least visible feedback. Directories still use `explorer`.
+- `/api/reveal` with `target: 'path'` only accepts paths inside the plugin's data directories (memory dir / skills dir / `DSH_HOME`) and rejects everything else with 400.
+
+### Tests
+
+- New `tests/reveal-path.test.js` (7 cases): path allowlist (including a sibling directory with a shared prefix, plus Windows case-insensitivity), missing file falls back to its directory, missing directory is rejected, and the three `/api/reveal` branches end to end.
+
 ## 2026-11-27 · v0.7.2 (skin-safe surfaces: opaque panels when a skin is active)
 
 ### Added
