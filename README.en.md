@@ -324,7 +324,7 @@ It compares git tags, so it only works for **git-clone installs**; for `dsh plug
 Since v0.4.0 the version page branches by install kind instead of showing a dead button: `git clone` keeps one-click update; marketplace / `dsh plugin add` installs show "managed by the marketplace" plus a copyable upgrade command, and a read-only GitHub check tells you whether a newer version exists.
 
 **The memory panel's "Open file" button does nothing?**
-On Windows this happens when `.md` has no default program (`explorer <file>` exits silently). Since v0.7.5 the plugin falls back to Notepad and tells you; the file card also offers "Show in folder" (works for any extension) and "Open in Notepad". You can also assign a program via Settings → Apps → Default apps → Choose a default by file type.
+Since v0.7.6 the primary action is an in-panel **Preview**: the plugin reads the file and renders it in a dialog (read-only, copy-all). It does not depend on a system default program, and is not affected by external windows being created behind the host — there is always a visible result. To see the raw file, use "Show in folder" and double-click; Windows often has no handler for `.md`, which you can set under Settings → Apps → Default apps → Choose a default by file type.
 **Are the plugin's HTTP endpoints safe?**
 Two layers: DSH's own admission first (Host/Origin fence + browser session auth, since v0.7.1), then the plugin's same-origin check (JSON-only writes, cross-site Origin rejected, loopback-only Host, non-loopback peers refused; all 30 endpoints including reads since v0.5.0). Local `curl` calls without a browser cookie skip the auth layer and only face the loopback check, so scripts keep working; remote access is denied by default — opt in via `trustedHosts`.
 

@@ -92,8 +92,11 @@ test('源码契约：api 校验 mode 并回传实际动作，面板提供三个�
   assert.match(api, /REVEAL_MODES\.includes\(mode\)/)
   assert.match(api, /mode: info\?\.kind \?\? mode/)
   const view = read('src/client/MemoryTabView.tsx')
+  // 0.7.6 起面板主按钮是「预览」（宿主读文件、自己渲染），外部打开降为次要入口：
+  // select 仍走 explorer，open 仍走系统默认程序；记事本模式只在后端保底。
+  assert.match(view, /t\('memoryTab\.preview'\)/)
   assert.match(view, /openWithSystem\(activeRow, 'select'\)/)
-  assert.match(view, /openWithSystem\(activeRow, 'notepad'\)/)
+  assert.match(view, /openWithSystem\(activeRow, 'open'\)/)
   assert.match(view, /memoryTab\.openedNotepadFallback/)
   const i18n = read('src/client/index.ts')
   for (const key of ['memoryTab.revealInFolder', 'memoryTab.openNotepad', 'memoryTab.revealed', 'memoryTab.openedNotepad']) {

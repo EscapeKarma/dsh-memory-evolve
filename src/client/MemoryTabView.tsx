@@ -279,6 +279,10 @@ export function MemoryTabView(props: ConvViewProps & MemoryTabViewProps): JSX.El
   const initialCache = filesCache.get(String(sessionId))
   const [files, setFiles] = useState<MemoryFileRow[] | null>(initialCache?.files ?? null)
   const [notice, setNotice] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null)
+  /** 面板内预览：不依赖系统默认程序（Windows 上 .md 常常没有关联，且从宿主
+   *  进程 start 出来的窗口不保证到前台），所有平台都有确定反馈。 */
+  const [preview, setPreview] = useState<{ path: string; content: string; bytes: number } | null>(null)
+  const [previewLoading, setPreviewLoading] = useState(false)
   const [cwd, setCwd] = useState<string | null>(initialCache?.cwd ?? null)
   /** 当前 git 分支（null=非 git/无法获取）；branches=全部分支（下拉选项）。 */
   const [branch, setBranch] = useState<string | null>(initialCache?.branch ?? null)
@@ -415,6 +419,34 @@ export function MemoryTabView(props: ConvViewProps & MemoryTabViewProps): JSX.El
 
   // 三种显式打开方式：open 系统默认程序（.md 无关联时后端自动改记事本）、
   // select 在文件夹中显示（任何扩展名都有效）、notepad 记事本兜底。
+  /** 面板内预览：读插件数据目录内的文本文件，直接在面板里显示。
+   *  这是「打开文件」的主路径——不再依赖 .md 的系统关联，也不会因为宿主进程
+   *  拉起的外部窗口落在不可见层而让用户以为按钮坏了。 */
+  const openPreview = (row: MemoryFileRow): void => {
+    if (typeof row.path !== 'string' || row.path === '') {
+      setNotice({ kind: 'error', text: t('memoryTab.previewMissing') })
+      return
+    }
+    setPreviewLoading(true)
+    void api<{ ok: boolean; path: string; content: string; bytes: number }>(
+      `/api/file-content?path=${encodeURIComponent(row.path)}`,
+    )
+      .then((result) => setPreview({ path: result.path, content: result.content, bytes: result.bytes }))
+      .catch((error: Error) => setNotice({ kind: 'error', text: error.message }))
+      .finally(() => setPreviewLoading(false))
+  }
+
+  const copyPreview = (): void => {
+    if (preview === null) return
+    if (navigator.clipboard?.writeText === undefined) {
+      setNotice({ kind: 'error', text: t('memoryTab.previewCopyFailed') })
+      return
+    }
+    void navigator.clipboard.writeText(preview.content)
+      .then(() => flash(t('memoryTab.previewCopied')))
+      .catch(() => setNotice({ kind: 'error', text: t('memoryTab.previewCopyFailed') }))
+  }
+
   const openWithSystem = (row: MemoryFileRow, mode: 'open' | 'select' | 'notepad' = 'open'): void => {
     const target = row.key === 'memory' ? 'memoryFile'
       : row.key === 'user' ? 'userFile'
@@ -753,14 +785,14 @@ export function MemoryTabView(props: ConvViewProps & MemoryTabViewProps): JSX.El
                 {activeRow.path !== undefined && <span className="mt-card-path" title={activeRow.path}>{activeRow.path}</span>}
                 {activeRow.available && (
                   <span className="mt-card-actions">
-                    <button type="button" className="mt-btn" onClick={() => openWithSystem(activeRow, 'open')}>
-                      {t('memoryTab.open')}
+                    <button type="button" className="mt-btn mt-btn-primary" disabled={previewLoading} onClick={() => openPreview(activeRow)}>
+                      {previewLoading ? t('memoryTab.previewLoading') : t('memoryTab.preview')}
                     </button>
                     <button type="button" className="mt-btn" onClick={() => openWithSystem(activeRow, 'select')}>
                       {t('memoryTab.revealInFolder')}
                     </button>
-                    <button type="button" className="mt-btn" onClick={() => openWithSystem(activeRow, 'notepad')}>
-                      {t('memoryTab.openNotepad')}
+                    <button type="button" className="mt-btn" onClick={() => openWithSystem(activeRow, 'open')}>
+                      {t('memoryTab.open')}
                     </button>
                   </span>
                 )}
@@ -1038,6 +1070,28 @@ export function MemoryTabView(props: ConvViewProps & MemoryTabViewProps): JSX.El
             </div>
           )}
         </>
+      )}
+      {preview !== null && (
+        <div className="mt-modal-backdrop" role="presentation" onClick={() => setPreview(null)}>
+          <div
+            className="mt-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-label={t('memoryTab.preview')}
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="mt-modal-head">
+              <span className="mt-modal-title">{t('memoryTab.previewTitle')}</span>
+              <span className="mt-modal-meta">{t('memoryTab.previewBytes', { bytes: preview.bytes })}</span>
+            </div>
+            <p className="mt-modal-path" title={preview.path}>{preview.path}</p>
+            <pre className="mt-modal-pre">{preview.content}</pre>
+            <div className="mt-modal-actions">
+              <button type="button" className="mt-btn" onClick={copyPreview}>{t('memoryTab.previewCopy')}</button>
+              <button type="button" className="mt-btn" onClick={() => setPreview(null)}>{t('memoryTab.previewClose')}</button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   )

@@ -1,5 +1,23 @@
 # Changelog
 
+## 2026-12-03 · v0.7.6 (memory panel: in-panel preview)
+
+### Fixed
+
+- "Open file" still produced no window after 0.7.5: GUI programs started from a console-less host such as DSH get their window created in a hidden layer (measured: Explorer windows report `IsWindowVisible=false`, the Notepad child reports `MainWindowHandle=0`), regardless of whether `.md` has an association on the machine.
+- The primary button is now "Preview": the host reads the text file from the plugin data directory and renders it in a panel dialog (read-only, copy-all). Works on every platform and every association state.
+- New `GET /memory-evolve/api/file-content`: only reads real files inside the plugin data directory (memory dir / skill dir / DSH_HOME); rejects out-of-scope paths, directories, binary content and files above 1 MB.
+
+### Other
+
+- "Show in folder" and "Open file" stay as secondary entries; their notices now describe what actually happened.
+- Skin compatibility: the preview dialog is included in the opaque-surface override.
+
+### Tests
+
+- Added `tests/file-content.test.js` (5 cases: normal read, out-of-scope rejection, directory/missing, binary and oversize, source+bundle contract).
+- Relaxed the first-index time budget in `tests/memory-search-rank.test.js` from 50ms to 200ms (scale sentinel, not a micro-benchmark) and added a relative "cache hit is faster" assertion.
+
 ## 2026-12-03 · v0.7.5 (panel "Open file" no longer fails silently on machines without a default program)
 
 ### Fixed
