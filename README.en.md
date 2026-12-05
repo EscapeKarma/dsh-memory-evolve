@@ -68,6 +68,30 @@ To pin a version, append a tag: `github:EscapeKarma/dsh-memory-evolve#v0.7.1`, o
 
 > **Upgrading from v0.6.x (package renamed to a scoped name)**: the Loader entry id stays `dsh-memory-evolve`, so profile config and data need no change; only the dependency name becomes `@escapekarma49/dsh-memory-evolve`. Marketplace/tarball installs get reinstalled by the marketplace; `github:` installs should be re-added once (the old `node_modules/dsh-memory-evolve` directory can be deleted).
 
+**Switching from the upstream package (the original author's repository) to this fork**: both share the same data directory and file format (`~/.dsh/memories`), so **there is no data to migrate** — just swap the package:
+
+```sh
+# 1. keep a copy (a few hundred KB): duplicate ~/.dsh/memories somewhere safe
+# 2. uninstall the old package FIRST, then add the new one (two installs register the same tool names)
+dsh plugin --profile web remove dsh-memory-evolve
+dsh plugin --profile web add @escapekarma49/dsh-memory-evolve
+# 3. fully quit DSH (including the tray icon) and start it again
+```
+
+Five behaviours differ from upstream after the switch; none of them is a data problem:
+
+| Change | Why / how to adjust |
+| --- | --- |
+| The session title is no longer injected into the per-turn snapshot | Titles are generated asynchronously; injecting them costs every session one extra full runtime-context block (#109). Set `snapshotSessionName: true` to restore the old behaviour |
+| `project` / `daily` tracks are not injected by default | They change every turn, which would defeat prefix caching. Set `projectInjectMode` / `dailyInjectMode` to `tail:5` or `always` if you want them |
+| **Non-loopback access is denied by default** | `trustedHosts` is empty, so only loopback clients get through. Add your domain if you access DSH over a LAN or reverse proxy |
+| Write endpoints accept JSON only | When poking the API with curl, add `-H 'content-type: application/json'` |
+| Custom COI adapters are rejected | Built-in adapters only (see `SECURITY.md`) |
+
+Two easy-to-miss details: the built-in `memory-consolidate` skill is overwritten once because its version went 2 → 3 (back up `~/.agents/skills/memory-consolidate` if you edited it); and this plugin keeps only the 5 most recent `.bak` backups.
+
+> **Going back to the upstream package**: delete the config keys this fork added (`summaryMinChars`, `maxEntriesPerFile`, `snapshotSessionName`, `trustedHosts`, `skinSafeSurfaces`, `channelSendRoots`, `projectInjectMode`, `dailyInjectMode`, `memoryProgressiveDisclosure`, `userProgressiveDisclosure`) first — upstream's stricter config validation rejects unknown keys and refuses to load.
+
 **How do I know a new version exists?** Open *Settings → Memory Evolve → Version*. It first tells you **how the plugin is installed**:
 
 - installed by `git clone` (the directory has `.git`): you can click "update to vX.Y.Z" directly — this is the developer path and it does mutate your working tree;

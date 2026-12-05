@@ -68,6 +68,30 @@ dsh plugin --profile web add @escapekarma49/dsh-memory-evolve   # 重新 add 即
 
 > **从 v0.6.x 升级（包名改成 scoped）**：Loader 条目 id 仍是 `dsh-memory-evolve`，profile 里的配置与数据都不用动；只是依赖名变成 `@escapekarma49/dsh-memory-evolve`。用市场/tarball 装的会由市场重装一次；用 `github:` 装的建议重新 `add` 一次（旧的 `node_modules/dsh-memory-evolve` 目录可手动删掉）。
 
+**从上游版本（原作者仓库）换成这个 fork**：两者共用同一套数据目录和文件格式（`~/.dsh/memories`），**没有需要迁移的数据**，换包即可：
+
+```sh
+# 1. 留个底（几百 KB）：把 ~/.dsh/memories 整份复制到别处
+# 2. 必须先用旧包名卸载，再装新包（两个同时装会各自注册同名工具）
+dsh plugin --profile web remove dsh-memory-evolve
+dsh plugin --profile web add @escapekarma49/dsh-memory-evolve
+# 3. 完全退出 DSH（含托盘图标）再打开
+```
+
+换过来后有 5 处行为和上游不同，都不是数据问题：
+
+| 行为变化 | 说明 / 怎么调 |
+| --- | --- |
+| 会话标题不再写进每轮快照 | 标题是异步生成的，写进快照会让每个会话固定多一次整包注入（#109）；想恢复旧行为设 `snapshotSessionName: true` |
+| `project` / `daily` 两轨默认不注入 | 这两轨每轮都变，注入会废掉前缀缓存；需要时设 `projectInjectMode` / `dailyInjectMode` 为 `tail:5` 或 `always` |
+| **非本机访问默认被拒** | `trustedHosts` 默认为空，只开放回环地址；要用局域网/反向代理，把它设成你的域名 |
+| 写接口只接受 JSON | 自己用 curl 改配置时加 `-H 'content-type: application/json'` |
+| 不接受自定义 COI 适配器 | 只用内置适配器（安全考虑，见 `SECURITY.md`） |
+
+还有两点容易被忽略：内置技能 `memory-consolidate` 会按版本号（2 → 3）覆盖一次，改过它的话先备份 `~/.agents/skills/memory-consolidate`；本插件只保留最近 5 份 `.bak` 备份，更早的会被清理。
+
+> **想回退到上游版本**：先删掉本 fork 新增的配置键（`summaryMinChars`、`maxEntriesPerFile`、`snapshotSessionName`、`trustedHosts`、`skinSafeSurfaces`、`channelSendRoots`、`projectInjectMode`、`dailyInjectMode`、`memoryProgressiveDisclosure`、`userProgressiveDisclosure`），否则上游更严格的配置校验会报「未知配置项」并拒绝加载。
+
 **怎么知道自己有没有新版？** 打开「设置 → Memory Evolve → 版本」，它会先告诉你**安装方式**：
 
 - `git clone` 安装（目录里有 `.git`）：可以直接点「更新到 vX.Y.Z」，走的是本地 git 切换——这是开发者路径，会改动你的工作树；
