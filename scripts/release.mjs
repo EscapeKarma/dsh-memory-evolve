@@ -28,12 +28,21 @@ const GH_BIN = process.env.GH_BIN
 const REPO = process.env.GH_PUSH_REPO ?? 'EscapeKarma/dsh-memory-evolve'
 const WAIT_TAG_EVENT_MS = 45_000
 
+// 本仓库的约定：不写全局 git 配置，commit/tag 的身份一律走环境变量
+// （见 docs/DEVELOPING-WINDOWS.md）。脚本自己兜底，免得手跑时忘带。
+const GIT_ENV = {
+  GIT_AUTHOR_NAME: process.env.GIT_AUTHOR_NAME ?? 'EscapeKarma',
+  GIT_AUTHOR_EMAIL: process.env.GIT_AUTHOR_EMAIL ?? '41408711+EscapeKarma@users.noreply.github.com',
+  GIT_COMMITTER_NAME: process.env.GIT_COMMITTER_NAME ?? process.env.GIT_AUTHOR_NAME ?? 'EscapeKarma',
+  GIT_COMMITTER_EMAIL: process.env.GIT_COMMITTER_EMAIL ?? process.env.GIT_AUTHOR_EMAIL ?? '41408711+EscapeKarma@users.noreply.github.com',
+}
+
 /** 跑命令并返回 stdout（失败抛错）。 */
 function run(cmd, args, opts = {}) {
   return execFileSync(cmd, args, {
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'pipe'],
-    env: { ...process.env, ...(opts.env ?? {}) },
+    env: { ...process.env, ...GIT_ENV, ...(opts.env ?? {}) },
   }).trim()
 }
 
