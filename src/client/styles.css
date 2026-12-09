@@ -776,6 +776,35 @@
   border: 1px solid color-mix(in srgb, var(--dsw-alias-state-warn-primary) 40%, transparent);
 }
 
+/* 体检页 V2：全局桶总览（折叠） */
+.mt-bucket-all {
+  margin: 8px 0 4px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--dsw-alias-text-secondary);
+}
+
+.mt-bucket-all > summary {
+  cursor: pointer;
+  user-select: none;
+}
+
+.mt-bucket-all-row {
+  display: flex;
+  gap: 8px;
+  padding: 2px 0 2px 14px;
+}
+
+.mt-bucket-all-row .mt-bucket-name {
+  flex: none;
+  font-family: var(--dsw-alias-font-mono, monospace);
+}
+
+.mt-bucket-meta {
+  color: var(--dsw-alias-text-tertiary);
+  overflow-wrap: anywhere;
+}
+
 .mt-bucket-title {
   font-weight: 600;
 }

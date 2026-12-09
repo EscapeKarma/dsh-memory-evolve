@@ -294,6 +294,8 @@ export function MemoryTabView(props: ConvViewProps & MemoryTabViewProps): JSX.El
   const [query, setQuery] = useState('')
   /** 记忆体检（issue #1）：同一工作目录下、有数据但已不被读取的历史桶。 */
   const [orphanBuckets, setOrphanBuckets] = useState<Array<{ name: string; dir: string; entries: number }>>([])
+  // 体检页 V2：全局桶总览（含当前会话看不见的其它项目桶）
+  const [allBuckets, setAllBuckets] = useState<Array<{ name: string; dir: string; entries: number; cwd: string | null; mtimeMs: number }>>([])
   const [merging, setMerging] = useState(false)
   // 美观视图分页（大文件如项目日志按条目分页渲染，每页 PAGE_SIZE 条）
   const [page, setPage] = useState(0)
@@ -689,13 +691,16 @@ export function MemoryTabView(props: ConvViewProps & MemoryTabViewProps): JSX.El
   // 失败静默——体检只是辅助，不能挡住正常记忆视图。
   useEffect(() => {
     let alive = true
-    void api<{ own?: Array<{ name: string; dir: string; entries: number }>; orphans?: Array<{ name: string; dir: string; entries: number }> }>(
-      `/api/buckets?sessionId=${encodeURIComponent(String(sessionId))}`,
+    void api<{ own?: Array<{ name: string; dir: string; entries: number }>; orphans?: Array<{ name: string; dir: string; entries: number }>; all?: Array<{ name: string; dir: string; entries: number; cwd: string | null; mtimeMs: number }> }>(
+      `/api/buckets?sessionId=${encodeURIComponent(String(sessionId))}&all=1`,
     )
       .then((res) => {
         // own = 已能自动读取但分散的旧桶（合并可收敛）；orphans = 连候选
         // 拼写都没覆盖到、只能靠 .cwd 标记认出的桶（不合并就读不到）。
-        if (alive) setOrphanBuckets([...(res.own ?? []), ...(res.orphans ?? [])])
+        if (alive) {
+          setOrphanBuckets([...(res.own ?? []), ...(res.orphans ?? [])])
+          setAllBuckets(res.all ?? [])
+        }
       })
       .catch(() => undefined)
     return () => {
@@ -796,6 +801,27 @@ export function MemoryTabView(props: ConvViewProps & MemoryTabViewProps): JSX.El
             </div>
           ))}
         </div>
+      )}
+      {allBuckets.length > 1 && (
+        <details className="mt-bucket-all">
+          <summary>
+            {t('memoryTab.buckets.allSummary', {
+              n: String(allBuckets.length),
+              miss: String(allBuckets.filter((row) => row.cwd === null || row.cwd === '').length),
+            })}
+          </summary>
+          {allBuckets.map((row) => (
+            <div key={row.dir} className="mt-bucket-all-row">
+              <span className="mt-bucket-name">{row.name}</span>
+              <span className="mt-bucket-meta">
+                {t('memoryTab.buckets.allRow', {
+                  entries: String(row.entries),
+                  cwd: row.cwd === null || row.cwd === '' ? t('memoryTab.buckets.noCwd') : row.cwd,
+                })}
+              </span>
+            </div>
+          ))}
+        </details>
       )}
       {feature !== null ? (
         feature === 'guide' ? (

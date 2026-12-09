@@ -98,6 +98,39 @@ test('A4：drift 备份最多保留 5 份', () => {
   }
 })
 
+test('A4b：backupKeep 可配置（2 份 / 0 份）', () => {
+  const dir = tempDir()
+  try {
+    const store = new MemoryStore(dir, { backupKeep: 2 })
+    const path = join(dir, 'MEMORY.md')
+    writeFileSync(path, '[2026-11-01] a\n§\n[2026-11-02] b')
+    for (let i = 0; i < 8; i += 1) {
+      const res = store.replace('memory', 'a', `[2026-11-01] a${i}`)
+      assert.equal(res.ok, false)
+      assert.equal(typeof res.backup, 'string', res.message)
+    }
+    const kept = readdirSync(dir).filter((name) => name.startsWith('MEMORY.md.bak.'))
+    assert.ok(kept.length <= 2, `backupKeep=2 时备份份数 ${kept.length} 应不超过 2`)
+    assert.ok(kept.length >= 1, 'backupKeep=2 时仍应保留备份')
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+
+  const dir2 = tempDir()
+  try {
+    const store = new MemoryStore(dir2, { backupKeep: 0 })
+    const path = join(dir2, 'MEMORY.md')
+    writeFileSync(path, '[2026-11-01] a\n§\n[2026-11-02] b')
+    const res = store.replace('memory', 'a', '[2026-11-01] a2')
+    assert.equal(res.ok, false)
+    assert.ok(!res.backup, 'backupKeep=0 时不应声称已备份')
+    const backups = readdirSync(dir2).filter((name) => name.startsWith('MEMORY.md.bak.'))
+    assert.equal(backups.length, 0, 'backupKeep=0 时磁盘上不应出现备份文件')
+  } finally {
+    rmSync(dir2, { recursive: true, force: true })
+  }
+})
+
 test('A5：超过条目软上限只提示、不删除任何条目', () => {
   const dir = tempDir()
   try {

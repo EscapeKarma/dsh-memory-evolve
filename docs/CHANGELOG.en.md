@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026-12-10 · v0.7.9
+
+### Added
+
+- **`keyDutyText` (issue #117)**: the per-turn "project key facts" reminder line is now customizable (empty = built-in wording). The built-in wording also gained the exclusions the upstream report asked for: commands, flags, script entry points and exit codes are behaviour that belongs in the code and README, not in `key`.
+- **`backupKeep`**: how many drift backups to keep is configurable (default 5, `0` = keep none).
+- **Health-check V2**: under the history-bucket notice, the Memory tab now has a collapsible "all project memory buckets" overview — entry count, working-directory marker and freshness for every bucket, so buckets left behind by a directory change or an older version are visible at a glance (read-only; no cross-project merge).
+- **`scripts/bench.mjs`**: a reproducible benchmark of snapshot rendering / search / append (2000 entries: 11.7ms render, 6–7ms search, 12.9ms append) to catch regressions before a release.
+- **`scripts/release.mjs`**: after pushing a tag it waits for the release workflow, dispatches it manually if no tag event arrived within 45 seconds, and verifies both assets. This fixes the 2026-12-09 case where GitHub never fired the tag event for `v0.7.8` and the release had to be triggered by hand.
+
+### Improved
+
+- CI now runs unit tests on macOS too (previously Windows / Linux only).
+
 ## 2026-12-09 · v0.7.8
 
 ### Fixed

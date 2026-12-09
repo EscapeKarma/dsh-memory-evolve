@@ -1,6 +1,6 @@
 name: test
 
-# 门禁目标：任何一次推送 / PR 都必须让 895 个用例在 Windows 与 Linux 上都通过，
+# 门禁目标：任何一次推送 / PR 都必须让全部用例在 Windows、Linux、macOS 上都通过，
 # 并且「源码能重编出仓库里已提交的 lib/client.js」。后者防止只改 src/client/*.tsx
 # 却忘了重新构建产物——那种情况下用户装到的是旧界面，症状极难排查。
 
@@ -21,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest, macos-latest]
     steps:
       - uses: actions/checkout@v5
 

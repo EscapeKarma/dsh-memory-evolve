@@ -92,7 +92,7 @@ Two easy-to-miss details: the built-in `memory-consolidate` skill is overwritten
 
 > **Since 0.7.8**: older builds named project buckets after the raw working-directory spelling (backslashes on Windows); 0.7.x normalizes it, so an upgrade could make project memory look gone — the data is still in the old bucket. 0.7.8 reads every historical spelling together and shows a *memory health check* at the top of the Memory tab, where one click merges an old bucket into the current one (the source folder is backed up under `projects/.merged/`).
 
-> **Going back to the upstream package**: delete the config keys this fork added (`summaryMinChars`, `maxEntriesPerFile`, `snapshotSessionName`, `trustedHosts`, `skinSafeSurfaces`, `channelSendRoots`, `projectInjectMode`, `dailyInjectMode`, `memoryProgressiveDisclosure`, `userProgressiveDisclosure`) first — upstream's stricter config validation rejects unknown keys and refuses to load.
+> **Going back to the upstream package**: delete the config keys this fork added (`summaryMinChars`, `maxEntriesPerFile`, `snapshotSessionName`, `trustedHosts`, `skinSafeSurfaces`, `channelSendRoots`, `projectInjectMode`, `dailyInjectMode`, `memoryProgressiveDisclosure`, `userProgressiveDisclosure`, `backupKeep`, `keyDutyText`) first — upstream's stricter config validation rejects unknown keys and refuses to load.
 
 **How do I know a new version exists?** Open *Settings → Memory Evolve → Version*. It first tells you **how the plugin is installed**:
 
@@ -302,6 +302,8 @@ Runtime settings live under *Settings → Memory Evolve → Configuration*, or i
 | `reviewMode` | `suggest` | `suggest` = proposals go to the queue; `auto` = write directly |
 | `keyProgressiveDisclosure` / `memoryProgressiveDisclosure` / `userProgressiveDisclosure` | `off` | `off` full text / `auto` full for small datasets / `on` always summaries |
 | `summaryMinChars` | `0` | In summary mode, entries whose body is at most this many characters stay fully injected; longer ones fold into a one-line summary. `0`=off (same as before), `400` recommended (~61% saving); available from 0.5.0 |
+| `keyDutyText` | `''` | Custom text for the per-turn "project key facts" reminder line (empty = built-in wording, max 500 chars). Teams can use it to state what belongs in `key`; use `perTurnKeyWrites: false` to drop the line entirely. Available from 0.7.9 |
+| `backupKeep` | `5` | How many drift backups (`*.bak.<timestamp>`) to keep; `0` = keep none. Lower it to save disk on long-lived libraries, raise it while debugging. Available from 0.7.9 |
 | `trustedHosts` | `[]` | Extra Hosts allowed to reach the plugin HTTP API (LAN / reverse-proxy setups). Empty = loopback only; cross-site requests are always rejected. Available from 0.5.0; honoured by DSH admission as well since 0.7.1 |
 | `skinSafeSurfaces` | `auto` | Skin-safe surfaces. `auto` probes whether the theme surface is translucent and, if so, gives the plugin panels a built-in opaque surface (readable under a skin) while leaving opaque themes untouched; `on` always adds it; `off` always follows the theme. Available from 0.7.2 |
 | `channelSendRoots` | `[]` | Absolute directories allowed for `de_channel_send` / `de_notify` attachments. Empty = no directory limit, but sensitive paths (`.ssh`, `.aws`, `.env`, …) are always refused. Available from 0.6.1 |
