@@ -118,7 +118,7 @@ async function main() {
   gh(['run', 'watch', String(found.databaseId), '--repo', REPO, '--exit-status'])
   console.log('✓ release 工作流成功')
 
-  const view = gh(['release', 'view', tag, '--repo', REPO, '--json', 'tagName,assets,isLatest'])
+  const view = gh(['release', 'view', tag, '--repo', REPO, '--json', 'tagName,isPrerelease,assets'])
   const info = JSON.parse(view)
   const names = info.assets.map((a) => a.name)
   const expected = [`dsh-memory-evolve-${tag.replace(/^v/, '')}.tgz`, 'dsh-memory-evolve.tgz']
