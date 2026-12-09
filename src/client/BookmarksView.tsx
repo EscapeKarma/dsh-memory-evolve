@@ -18,7 +18,7 @@ import { useCallback, useEffect, useState } from 'react'
 import type { ConvViewProps } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { Translate } from '@deepseek-ai/dsh-client-ui-slots'
 import { TabGuideView, type GuideSection } from './TabGuideView.tsx'
-import { alertDialog, confirmDialog } from './dialog'
+import { alertDialog, confirmDialog, promptDialog } from './dialog'
 
 /** 宿主返回的书签形状。 */
 interface Bookmark {
@@ -263,8 +263,9 @@ export function BookmarksView(props: ConvViewProps & BookmarksViewProps): JSX.El
       .finally(() => setBusy(false))
   }
 
-  const onRename = (bm: Bookmark): void => {
-    const input = window.prompt(t('bookmark.prompt.rename'), bm.label)
+  const onRename = async (bm: Bookmark): Promise<void> => {
+    // 页面内输入框（issue #2）：Electron 里 window.prompt 直接抛错。
+    const input = await promptDialog(t('bookmark.prompt.rename'), { defaultValue: bm.label })
     if (input === null) return
     const label = input.trim()
     if (label === '') return
@@ -459,7 +460,7 @@ export function BookmarksView(props: ConvViewProps & BookmarksViewProps): JSX.El
                   <button type="button" disabled={busy} onClick={() => onFork(bm)}>
                     {t('bookmark.action.fork')}
                   </button>
-                  <button type="button" disabled={busy} onClick={() => onRename(bm)}>
+                  <button type="button" disabled={busy} onClick={() => void onRename(bm)}>
                     {t('bookmark.action.rename')}
                   </button>
                   <button type="button" className="bm-danger" disabled={busy} onClick={() => onDelete(bm)}>

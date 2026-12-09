@@ -292,6 +292,9 @@ export function MemoryTabView(props: ConvViewProps & MemoryTabViewProps): JSX.El
   const [branches, setBranches] = useState<string[]>(initialCache?.branches ?? [])
   const [view, setView] = useState<ViewMode>('pretty')
   const [query, setQuery] = useState('')
+  /** 记忆体检（issue #1）：同一工作目录下、有数据但已不被读取的历史桶。 */
+  const [orphanBuckets, setOrphanBuckets] = useState<Array<{ name: string; dir: string; entries: number }>>([])
+  const [merging, setMerging] = useState(false)
   // 美观视图分页（大文件如项目日志按条目分页渲染，每页 PAGE_SIZE 条）
   const [page, setPage] = useState(0)
   /** 当前激活的文件 key（tab 切换；按会话分桶恢复，见 P1-4 注释）。 */
@@ -682,6 +685,47 @@ export function MemoryTabView(props: ConvViewProps & MemoryTabViewProps): JSX.El
     ? null
     : [...activeEntries].reverse().slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE)
 
+  // 记忆体检（issue #1）：同一工作目录下的历史桶（有数据但当前不再读取）。
+  // 失败静默——体检只是辅助，不能挡住正常记忆视图。
+  useEffect(() => {
+    let alive = true
+    void api<{ own?: Array<{ name: string; dir: string; entries: number }>; orphans?: Array<{ name: string; dir: string; entries: number }> }>(
+      `/api/buckets?sessionId=${encodeURIComponent(String(sessionId))}`,
+    )
+      .then((res) => {
+        // own = 已能自动读取但分散的旧桶（合并可收敛）；orphans = 连候选
+        // 拼写都没覆盖到、只能靠 .cwd 标记认出的桶（不合并就读不到）。
+        if (alive) setOrphanBuckets([...(res.own ?? []), ...(res.orphans ?? [])])
+      })
+      .catch(() => undefined)
+    return () => {
+      alive = false
+    }
+  }, [sessionId])
+
+  /** 把一个历史桶的条目合并进当前项目的记忆文件（源目录移走备份）。 */
+  const mergeBucket = async (dir: string, name: string): Promise<void> => {
+    if (!(await confirmDialog(t('memoryTab.buckets.confirm', { name })))) return
+    setMerging(true)
+    try {
+      const res = await api<{ merged: number; skipped: number }>('/api/buckets/merge', {
+        method: 'POST',
+        body: JSON.stringify({ sessionId, dir }),
+      })
+      setNotice({
+        kind: 'ok',
+        text: t('memoryTab.buckets.merged', { n: String(res.merged), skipped: String(res.skipped) }),
+      })
+      filesCache.delete(String(sessionId))
+      load()
+      setOrphanBuckets((rows) => rows.filter((row) => row.dir !== dir))
+    } catch (error) {
+      setNotice({ kind: 'error', text: t('memoryTab.buckets.failed', { message: (error as Error).message }) })
+    } finally {
+      setMerging(false)
+    }
+  }
+
   return (
     <div className="mt-panel">
       {notice !== null && (
@@ -731,6 +775,28 @@ export function MemoryTabView(props: ConvViewProps & MemoryTabViewProps): JSX.El
       </div>
       <p className="mt-warning">⚠️ {t('memoryTab.warning')}</p>
       {cwd !== null && <p className="mt-cwd">{t('memoryTab.cwd')}: {cwd}</p>}
+      {orphanBuckets.length > 0 && (
+        <div className="mt-bucket-notice">
+          <div className="mt-bucket-title">
+            ⚠️ {t('memoryTab.buckets.title', { n: String(orphanBuckets.length) })}
+          </div>
+          {orphanBuckets.map((row) => (
+            <div key={row.dir} className="mt-bucket-row">
+              <span className="mt-bucket-name">
+                {t('memoryTab.buckets.desc', { name: row.name, entries: String(row.entries) })}
+              </span>
+              <button
+                type="button"
+                className="mt-bucket-merge"
+                disabled={merging}
+                onClick={() => void mergeBucket(row.dir, row.name)}
+              >
+                {t('memoryTab.buckets.merge')}
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
       {feature !== null ? (
         feature === 'guide' ? (
           // 记忆专属指南：详细介绍记忆 Tab 自己的功能（五轨/文件页签/分支/

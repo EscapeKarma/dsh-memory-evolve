@@ -90,6 +90,8 @@ Five behaviours differ from upstream after the switch; none of them is a data pr
 
 Two easy-to-miss details: the built-in `memory-consolidate` skill is overwritten once because its version went 2 → 3 (back up `~/.agents/skills/memory-consolidate` if you edited it); and this plugin keeps only the 5 most recent `.bak` backups.
 
+> **Since 0.7.8**: older builds named project buckets after the raw working-directory spelling (backslashes on Windows); 0.7.x normalizes it, so an upgrade could make project memory look gone — the data is still in the old bucket. 0.7.8 reads every historical spelling together and shows a *memory health check* at the top of the Memory tab, where one click merges an old bucket into the current one (the source folder is backed up under `projects/.merged/`).
+
 > **Going back to the upstream package**: delete the config keys this fork added (`summaryMinChars`, `maxEntriesPerFile`, `snapshotSessionName`, `trustedHosts`, `skinSafeSurfaces`, `channelSendRoots`, `projectInjectMode`, `dailyInjectMode`, `memoryProgressiveDisclosure`, `userProgressiveDisclosure`) first — upstream's stricter config validation rejects unknown keys and refuses to load.
 
 **How do I know a new version exists?** Open *Settings → Memory Evolve → Version*. It first tells you **how the plugin is installed**:

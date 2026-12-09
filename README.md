@@ -90,6 +90,8 @@ dsh plugin --profile web add @escapekarma49/dsh-memory-evolve
 
 还有两点容易被忽略：内置技能 `memory-consolidate` 会按版本号（2 → 3）覆盖一次，改过它的话先备份 `~/.agents/skills/memory-consolidate`；本插件只保留最近 5 份 `.bak` 备份，更早的会被清理。
 
+> **0.7.8 起**：旧版按工作目录的原始拼写（Windows 上是反斜杠）建项目桶，新版按归一化写法，升级后可能出现「项目记忆看起来没了」——数据其实还在旧桶里。0.7.8 会自动按历史拼写把旧桶一起读出来，并在记忆 Tab 顶部显示「记忆体检」，可一键把旧桶合并进当前桶（源目录备份到 `projects/.merged/`）。
+
 > **想回退到上游版本**：先删掉本 fork 新增的配置键（`summaryMinChars`、`maxEntriesPerFile`、`snapshotSessionName`、`trustedHosts`、`skinSafeSurfaces`、`channelSendRoots`、`projectInjectMode`、`dailyInjectMode`、`memoryProgressiveDisclosure`、`userProgressiveDisclosure`），否则上游更严格的配置校验会报「未知配置项」并拒绝加载。
 
 **怎么知道自己有没有新版？** 打开「设置 → Memory Evolve → 版本」，它会先告诉你**安装方式**：

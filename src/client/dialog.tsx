@@ -18,7 +18,7 @@
  * 连续调用会排队，避免两个遮罩互相盖住。
  */
 import { createRoot, type Root } from 'react-dom/client'
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 export interface DialogTextOptions {
   /** 标题，可省略。 */
@@ -228,4 +228,174 @@ export function confirmDialog(message: string, opts: DialogTextOptions = {}): Pr
  */
 export async function alertDialog(message: string, opts: DialogTextOptions = {}): Promise<void> {
   await showDialog({ ...opts, message, single: true })
+}
+
+/**
+ * 输入框对话框的参数。
+ */
+export interface PromptDialogOptions {
+  /** 标题，可省略。 */
+  title?: string
+  /** 输入框初始值。 */
+  defaultValue?: string
+  /** 输入框占位提示。 */
+  placeholder?: string
+  /** 确认按钮文案。 */
+  okLabel?: string
+  /** 取消按钮文案。 */
+  cancelLabel?: string
+}
+
+function PromptDialogView(props: {
+  message: string
+  opts: PromptDialogOptions
+  close: (value: string | null) => void
+}): JSX.Element {
+  const { message, opts, close } = props
+  const inputRef = useRef<HTMLInputElement | null>(null)
+  const [value, setValue] = useState(opts.defaultValue ?? '')
+
+  useEffect(() => {
+    const el = inputRef.current
+    if (el === null) return
+    el.focus({ preventScroll: true })
+    el.select()
+  }, [])
+
+  return (
+    <div
+      onClick={(event) => {
+        if (event.target === event.currentTarget) close(null)
+      }}
+      tabIndex={-1}
+      style={{
+        position: 'fixed',
+        inset: 0,
+        zIndex: 2147483000,
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        background: 'rgba(0, 0, 0, 0.45)',
+      }}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={opts.title ?? message}
+        className="me-dialog me-dialog-prompt"
+        style={{
+          minWidth: 300,
+          maxWidth: 460,
+          padding: '18px 20px 14px',
+          borderRadius: 12,
+          background: 'var(--dsh-color-surface, #23242a)',
+          color: 'var(--dsh-color-text, #e8e8ea)',
+          boxShadow: '0 12px 40px rgba(0, 0, 0, 0.45)',
+          border: '1px solid rgba(255, 255, 255, 0.10)',
+          fontSize: 13,
+          lineHeight: 1.6,
+        }}
+      >
+        {opts.title !== undefined && opts.title !== '' && (
+          <div style={{ fontWeight: 600, marginBottom: 8 }}>{opts.title}</div>
+        )}
+        <div style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>{message}</div>
+        <input
+          ref={inputRef}
+          className="me-dialog-input"
+          value={value}
+          placeholder={opts.placeholder}
+          onChange={(event) => setValue(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape') {
+              event.preventDefault()
+              event.stopPropagation()
+              close(null)
+              return
+            }
+            // 回车确认（与原生 prompt 一致）；Shift+回车不处理，留给输入法。
+            if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+              event.preventDefault()
+              close(value)
+            }
+          }}
+          style={{
+            width: '100%',
+            boxSizing: 'border-box',
+            marginTop: 10,
+            padding: '6px 10px',
+            borderRadius: 8,
+            border: '1px solid rgba(255, 255, 255, 0.16)',
+            background: 'rgba(0, 0, 0, 0.25)',
+            color: 'inherit',
+            font: 'inherit',
+          }}
+        />
+        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 16 }}>
+          <button
+            type="button"
+            className="me-dialog-cancel"
+            onClick={() => close(null)}
+            style={{
+              padding: '5px 14px',
+              borderRadius: 8,
+              border: '1px solid rgba(255, 255, 255, 0.16)',
+              background: 'transparent',
+              color: 'inherit',
+              cursor: 'pointer',
+            }}
+          >
+            {opts.cancelLabel ?? labels.cancel}
+          </button>
+          <button
+            type="button"
+            className="me-dialog-ok"
+            onClick={() => close(value)}
+            style={{
+              padding: '5px 14px',
+              borderRadius: 8,
+              border: '1px solid transparent',
+              background: 'var(--dsh-color-accent, #3b82f6)',
+              color: '#fff',
+              cursor: 'pointer',
+            }}
+          >
+            {opts.okLabel ?? labels.ok}
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/**
+ * 输入框对话框（替代 `window.prompt`，issue #2）。
+ *
+ * Electron 里 `window.prompt` 不受支持（直接抛
+ * `Error: prompt() is not supported.`），书签的「新建 / 重命名」因此整段
+ * 逻辑没执行、看起来"点了没反应"。这里用页面内输入框代替。
+ * @param message - 输入框上方的说明文案。
+ * @param opts - 标题 / 初始值 / 占位 / 按钮文案。
+ * @returns 确认返回输入内容（可能为空串）；取消 / Esc / 无 DOM 返回 null。
+ */
+export function promptDialog(message: string, opts: PromptDialogOptions = {}): Promise<string | null> {
+  if (typeof document === 'undefined') return Promise.resolve(null)
+  const run = (): Promise<string | null> =>
+    new Promise((resolve) => {
+      const host = document.createElement('div')
+      document.body.appendChild(host)
+      const root: Root = createRoot(host)
+      let settled = false
+      const close = (value: string | null): void => {
+        if (settled) return
+        settled = true
+        root.unmount()
+        host.remove()
+        resolve(value)
+      }
+      root.render(<PromptDialogView message={message} opts={opts} close={close} />)
+    })
+  const next = queue.then(run, run)
+  queue = next.catch(() => undefined)
+  return next
 }

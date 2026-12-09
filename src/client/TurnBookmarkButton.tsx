@@ -20,7 +20,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Translate } from '@deepseek-ai/dsh-client-ui-slots'
-import { alertDialog, confirmDialog } from './dialog'
+import { alertDialog, confirmDialog, promptDialog } from './dialog'
 
 /** 单条书签（与宿主 API 对齐的最小字段）。 */
 interface BookmarkRow {
@@ -104,17 +104,18 @@ export function TurnBookmarkButton(props: TurnBookmarkButtonProps): JSX.Element 
   /** 默认标签名：轮次 N（turn 优先；老格式只有 seq；都没有则显示 ?）。 */
   const defaultLabel = t('bookmark.defaultLabel', { n: String(turn ?? seq ?? '?') })
 
-  const createOrRename = (mode: 'create' | 'rename'): void => {
+  const createOrRename = async (mode: 'create' | 'rename'): Promise<void> => {
     const sessionId = resolveSessionId(props.sessionId)
     if (!sessionId) {
       void alertDialog(t('bookmark.error', { message: t('bookmark.noSession') }))
       return
     }
     const initial = mode === 'rename' && bookmark !== null ? bookmark.label : defaultLabel
-    // window.prompt：零依赖、不抢 DSH 弹层体系；失败（Esc）则取消。
-    const input = window.prompt(
+    // 页面内输入框（issue #2）：Electron 里 window.prompt 会直接抛
+    // "prompt() is not supported."，后续保存逻辑一行都不会执行。
+    const input = await promptDialog(
       mode === 'rename' ? t('bookmark.prompt.rename') : t('bookmark.prompt.create'),
-      initial,
+      { defaultValue: initial },
     )
     if (input === null) return // 用户取消
     const label = input.trim() === '' ? defaultLabel : input.trim()
@@ -201,7 +202,7 @@ export function TurnBookmarkButton(props: TurnBookmarkButtonProps): JSX.Element 
           if (bookmarked) {
             setMenuOpen((open) => !open)
           } else {
-            createOrRename('create')
+            void createOrRename('create')
           }
         }}
       >
@@ -210,7 +211,7 @@ export function TurnBookmarkButton(props: TurnBookmarkButtonProps): JSX.Element 
       </button>
       {menuOpen && bookmarked && (
         <div className="bm-star-menu" role="menu">
-          <button type="button" role="menuitem" onClick={() => createOrRename('rename')}>
+          <button type="button" role="menuitem" onClick={() => void createOrRename('rename')}>
             {t('bookmark.menu.rename')}
           </button>
           <button type="button" role="menuitem" className="bm-danger" onClick={remove}>

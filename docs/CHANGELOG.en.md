@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026-12-09 · v0.7.8
+
+### Fixed
+
+- **Project memory looked lost after upgrading (issue #1)**: the upstream build named project buckets after the raw working-directory spelling (backslashes on Windows), while 0.7.x normalizes it — so one project ended up as two buckets. Now:
+  - all historical spellings are resolved automatically and every bucket of the same project is **read as a union** (read-only, your files are untouched);
+  - writes land in the bucket that already has content and drop a `.cwd` marker, so a future spelling change cannot lose them again;
+  - the Memory tab gains a **health check**: it lists the project buckets it found and lets you merge one into the current bucket with one click (entries deduped by id/full text; the source folder is moved to `projects/.merged/` as a backup — nothing is deleted).
+- **Bookmarks did nothing (issue #2)**: creating/renaming used `window.prompt`, which Electron refuses with `prompt() is not supported.`, so the surrounding save logic never ran. Replaced with an in-page input dialog (Enter confirms, Esc cancels) plus a static guard against native dialogs coming back.
+
+### Tests
+
+- 1169 tests (9 new: 6 bucket-recovery + 3 native-dialog guards).
+
 ## 2026-12-04 · v0.7.7
 
 ### Fixed
