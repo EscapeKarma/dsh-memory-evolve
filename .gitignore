@@ -6,3 +6,4 @@ lib.bak-0812/
 .dsh/
 dist/
 .dsh-source/
+tmp/
