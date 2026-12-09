@@ -12,7 +12,7 @@
 
 ### 改进
 
-- CI 增加 macOS 单测（此前只有 Windows / Linux）。
+- CI 增加 macOS 单测，但**不放进推送门禁**：放在独立工作流 `test-macos.yml`（每周一 + 手动触发）。原因：GitHub 免费额度的 macOS runner 排队极慢（实测同一次推送里 ubuntu / windows 都跑完了，macos-latest 仍 queued 20 分钟以上），放进门禁会把每次推送卡死。
 
 ## 2026-12-09 · v0.7.8
 

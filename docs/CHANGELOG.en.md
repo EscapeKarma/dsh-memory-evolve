@@ -12,7 +12,7 @@
 
 ### Improved
 
-- CI now runs unit tests on macOS too (previously Windows / Linux only).
+- CI now covers macOS too, but **not as a push gate**: it lives in a separate `test-macos.yml` workflow (weekly + manual). Reason: GitHub's free macOS runners queue very slowly (measured: ubuntu / windows finished while macos-latest was still queued for 20+ minutes), so putting it in the gate would stall every push.
 
 ## 2026-12-09 · v0.7.8
 
