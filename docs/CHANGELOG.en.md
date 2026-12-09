@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-12-10 · v0.7.10
+
+### Fixed
+
+- **Merge safety (follow-up to issue #1)**: the health-check page now only offers merging for buckets confirmed to belong to the current project — buckets whose `.cwd` marker points at another project are labelled "other project" and cannot be merged; buckets with no marker are labelled "unknown source" and require an extra confirmation. The confirmation dialog now states **how many entries** will be merged and where the backup goes.
+- **Undo merge**: every merge is recorded in `projects/<bucket>/.merges.json`, and each merged bucket gains an "Undo merge" action — it moves the source bucket back from `projects/.merged/` and removes the merged entries by fingerprint, leaving no duplicates.
+
+### Changed
+
+- Entries in the Memory tab are now shown **newest first** (files are still append-only; sorting happens in the view, pagination and search are unaffected).
+- Removed the "Show in folder" button: Explorer windows spawned from a console-less host process never come to the foreground, so it always looked broken. The backend `select` mode stays for other callers; the panel keeps "Preview" and "Open file".
+
 ## 2026-12-10 · v0.7.9
 
 ### Added

@@ -116,7 +116,7 @@ test('buckets: 体检区分当前桶与孤儿桶，合并后条目不丢且源�
     // “连候选拼写都覆盖不到、只能靠 .cwd 标记认出”的桶。
     assert.deepEqual(report.own.map((row) => row.dir), [legacy])
 
-    const outcome = mergeProjectBucket(dir, legacy, current, fwd)
+    const outcome = mergeProjectBucket(dir, legacy, current, fwd, { allowUnknown: true })
     assert.equal(outcome.merged, 1)
     const text = readFileSync(join(current, 'MEMORY.md'), 'utf8')
     assert.match(text, /旧桶唯一一条/)

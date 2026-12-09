@@ -839,6 +839,38 @@
   cursor: default;
 }
 
+/* 桶来源标记（0.7.10）：来源不明可合并但需确认；属于别的项目禁止合并。 */
+.mt-bucket-kind {
+  margin-left: 6px;
+  padding: 0 5px;
+  border-radius: 4px;
+  font-size: 11px;
+  color: var(--dsw-alias-state-warn-primary);
+  border: 1px solid color-mix(in srgb, var(--dsw-alias-state-warn-primary) 45%, transparent);
+}
+
+.mt-bucket-kind-foreign {
+  color: var(--dsw-alias-text-tertiary);
+  border-color: var(--dsw-alias-border-secondary);
+}
+
+/* 合并台账（可撤销） */
+.mt-bucket-merges {
+  margin: 4px 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--dsw-alias-text-secondary);
+}
+
+.mt-bucket-merges > summary {
+  cursor: pointer;
+  user-select: none;
+}
+
+.mt-bucket-merges .mt-bucket-row {
+  padding-left: 14px;
+}
+
 .mt-muted {
   margin: 0;
   font-size: 12px;

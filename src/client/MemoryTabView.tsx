@@ -22,6 +22,9 @@ import type { Translate } from '@deepseek-ai/dsh-client-ui-slots'
 import { MemoryQueueView } from './MemoryQueueView.tsx'
 import { TabGuideView, type GuideSection } from './TabGuideView.tsx'
 import { alertDialog, confirmDialog } from './dialog'
+// 条目显示顺序（0.7.10）：文件仍追加写入，列表按时间倒序展示。纯函数放在
+// lib/ 下，测试与前端共用同一份实现，避免两处比较逻辑慢慢跑偏。
+import { sortEntriesNewestFirst } from '../../lib/entry-order.js'
 
 /**
  * 功能子 tab（记忆专属）：指南 / 待确认记忆建议。
@@ -293,7 +296,14 @@ export function MemoryTabView(props: ConvViewProps & MemoryTabViewProps): JSX.El
   const [view, setView] = useState<ViewMode>('pretty')
   const [query, setQuery] = useState('')
   /** 记忆体检（issue #1）：同一工作目录下、有数据但已不被读取的历史桶。 */
-  const [orphanBuckets, setOrphanBuckets] = useState<Array<{ name: string; dir: string; entries: number }>>([])
+  const [orphanBuckets, setOrphanBuckets] = useState<Array<{
+    name: string; dir: string; entries: number;
+    // own = 同项目的旧拼写（可自动读取）；unknown = 无目录标记（来源不明，
+    // 需用户确认）；foreign = 带标记但属于别的项目（禁止合并，0.7.10）。
+    kind?: 'own' | 'unknown' | 'foreign'; mergeable?: boolean;
+  }>>([])
+  /** 合并台账（可撤销）：每条记录带并入条目数与备份目录。 */
+  const [merges, setMerges] = useState<Array<{ id: string; source: string; merged: number; backupDir: string; at: number }>>([])
   // 体检页 V2：全局桶总览（含当前会话看不见的其它项目桶）
   const [allBuckets, setAllBuckets] = useState<Array<{ name: string; dir: string; entries: number; cwd: string | null; mtimeMs: number }>>([])
   const [merging, setMerging] = useState(false)
@@ -679,19 +689,25 @@ export function MemoryTabView(props: ConvViewProps & MemoryTabViewProps): JSX.El
       activeHidden = q !== '' && activeEntries.length === 0
     }
   }
-  // 分页：先倒序（最新在前）再切页——每页都是连续的最新条目；
-  // 页码越界（搜索/删除后条目变少）时自动回退到最后一页。
-  const pageCount = activeEntries === null ? 1 : Math.max(1, Math.ceil(activeEntries.length / PAGE_SIZE))
+  // 分页：按条目头时间戳倒序（最新在前）再切页——文件里是追加顺序，展示层
+  // 反过来；没有时间戳的条目排最后。页码越界时自动回退到最后一页。
+  const sortedEntries = activeEntries === null ? null : sortEntriesNewestFirst(activeEntries)
+  const pageCount = sortedEntries === null ? 1 : Math.max(1, Math.ceil(sortedEntries.length / PAGE_SIZE))
   const safePage = Math.min(page, pageCount - 1)
-  const pageEntries = activeEntries === null
+  const pageEntries = sortedEntries === null
     ? null
-    : [...activeEntries].reverse().slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE)
+    : sortedEntries.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE)
 
   // 记忆体检（issue #1）：同一工作目录下的历史桶（有数据但当前不再读取）。
   // 失败静默——体检只是辅助，不能挡住正常记忆视图。
   useEffect(() => {
     let alive = true
-    void api<{ own?: Array<{ name: string; dir: string; entries: number }>; orphans?: Array<{ name: string; dir: string; entries: number }>; all?: Array<{ name: string; dir: string; entries: number; cwd: string | null; mtimeMs: number }> }>(
+    void api<{
+      own?: Array<{ name: string; dir: string; entries: number; kind?: string; mergeable?: boolean }>;
+      orphans?: Array<{ name: string; dir: string; entries: number; kind?: string; mergeable?: boolean }>;
+      all?: Array<{ name: string; dir: string; entries: number; cwd: string | null; mtimeMs: number }>;
+      merges?: Array<{ id: string; source: string; merged: number; backupDir: string; at: number }>;
+    }>(
       `/api/buckets?sessionId=${encodeURIComponent(String(sessionId))}&all=1`,
     )
       .then((res) => {
@@ -700,6 +716,7 @@ export function MemoryTabView(props: ConvViewProps & MemoryTabViewProps): JSX.El
         if (alive) {
           setOrphanBuckets([...(res.own ?? []), ...(res.orphans ?? [])])
           setAllBuckets(res.all ?? [])
+          setMerges(res.merges ?? [])
         }
       })
       .catch(() => undefined)
@@ -709,23 +726,61 @@ export function MemoryTabView(props: ConvViewProps & MemoryTabViewProps): JSX.El
   }, [sessionId])
 
   /** 把一个历史桶的条目合并进当前项目的记忆文件（源目录移走备份）。 */
-  const mergeBucket = async (dir: string, name: string): Promise<void> => {
-    if (!(await confirmDialog(t('memoryTab.buckets.confirm', { name })))) return
+  const mergeBucket = async (row: { dir: string; name: string; kind?: 'own' | 'unknown' | 'foreign'; entries?: number }): Promise<void> => {
+    if (row.kind === 'foreign') return
+    const unknown = row.kind === 'unknown'
+    // 弹窗要写清「会并入多少条 + 备份在哪」：这是不可逆操作前最后一道确认。
+    const message = unknown
+      ? t('memoryTab.buckets.confirmUnknown', { name: row.name, n: String(row.entries ?? 0) })
+      : t('memoryTab.buckets.confirm', { name: row.name, n: String(row.entries ?? 0) })
+    if (!(await confirmDialog(message))) return
     setMerging(true)
     try {
-      const res = await api<{ merged: number; skipped: number }>('/api/buckets/merge', {
+      const res = await api<{ merged: number; skipped: number; backupDir: string; id: string }>('/api/buckets/merge', {
         method: 'POST',
-        body: JSON.stringify({ sessionId, dir }),
+        body: JSON.stringify({ sessionId, dir: row.dir, confirmUnknown: unknown }),
       })
       setNotice({
         kind: 'ok',
-        text: t('memoryTab.buckets.merged', { n: String(res.merged), skipped: String(res.skipped) }),
+        text: t('memoryTab.buckets.mergedWithBackup', {
+          n: String(res.merged),
+          skipped: String(res.skipped),
+          backup: res.backupDir,
+        }),
       })
       filesCache.delete(String(sessionId))
       load()
-      setOrphanBuckets((rows) => rows.filter((row) => row.dir !== dir))
+      setOrphanBuckets((rows) => rows.filter((item) => item.dir !== row.dir))
+      setMerges((rows) => [...rows, { id: res.id, source: row.name, merged: res.merged, backupDir: res.backupDir, at: Date.now() }])
     } catch (error) {
       setNotice({ kind: 'error', text: t('memoryTab.buckets.failed', { message: (error as Error).message }) })
+    } finally {
+      setMerging(false)
+    }
+  }
+
+  /** 撤销一次合并：摘掉并入的条目、把源桶从 .merged 搬回原位（0.7.10）。 */
+  const undoMerge = async (record: { id: string; source: string }): Promise<void> => {
+    if (!(await confirmDialog(t('memoryTab.buckets.undoConfirm', { name: record.source }), { danger: true }))) return
+    setMerging(true)
+    try {
+      const res = await api<{ removed: number; restoredDir: string }>('/api/buckets/unmerge', {
+        method: 'POST',
+        body: JSON.stringify({ sessionId, id: record.id }),
+      })
+      setNotice({
+        kind: 'ok',
+        text: t('memoryTab.buckets.undone', { n: String(res.removed), dir: res.restoredDir }),
+      })
+      filesCache.delete(String(sessionId))
+      load()
+      setMerges((rows) => rows.filter((item) => item.id !== record.id))
+      const refreshed = await api<{ own?: Array<{ name: string; dir: string; entries: number; kind?: string; mergeable?: boolean }>; orphans?: Array<{ name: string; dir: string; entries: number; kind?: string; mergeable?: boolean }> }>(
+        `/api/buckets?sessionId=${encodeURIComponent(String(sessionId))}`,
+      )
+      setOrphanBuckets([...(refreshed.own ?? []), ...(refreshed.orphans ?? [])])
+    } catch (error) {
+      setNotice({ kind: 'error', text: (error as Error).message })
     } finally {
       setMerging(false)
     }
@@ -785,22 +840,56 @@ export function MemoryTabView(props: ConvViewProps & MemoryTabViewProps): JSX.El
           <div className="mt-bucket-title">
             ⚠️ {t('memoryTab.buckets.title', { n: String(orphanBuckets.length) })}
           </div>
-          {orphanBuckets.map((row) => (
-            <div key={row.dir} className="mt-bucket-row">
+          {orphanBuckets.map((row) => {
+            const foreign = row.kind === 'foreign'
+            return (
+              <div key={row.dir} className="mt-bucket-row">
+                <span className="mt-bucket-name">
+                  {t('memoryTab.buckets.desc', { name: row.name, entries: String(row.entries) })}
+                  {row.kind === 'unknown' && (
+                    <span className="mt-bucket-kind" title={t('memoryTab.buckets.kindUnknownHint')}>
+                      {t('memoryTab.buckets.kindUnknown')}
+                    </span>
+                  )}
+                  {foreign && (
+                    <span className="mt-bucket-kind mt-bucket-kind-foreign" title={t('memoryTab.buckets.kindForeignHint')}>
+                      {t('memoryTab.buckets.kindForeign')}
+                    </span>
+                  )}
+                </span>
+                <button
+                  type="button"
+                  className="mt-bucket-merge"
+                  disabled={merging || foreign}
+                  title={foreign ? t('memoryTab.buckets.kindForeignHint') : undefined}
+                  onClick={() => void mergeBucket(row)}
+                >
+                  {t('memoryTab.buckets.merge')}
+                </button>
+              </div>
+            )
+          })}
+        </div>
+      )}
+      {merges.length > 0 && (
+        <details className="mt-bucket-merges">
+          <summary>{t('memoryTab.buckets.mergesTitle', { n: String(merges.length) })}</summary>
+          {merges.map((record) => (
+            <div key={record.id} className="mt-bucket-row">
               <span className="mt-bucket-name">
-                {t('memoryTab.buckets.desc', { name: row.name, entries: String(row.entries) })}
+                {t('memoryTab.buckets.mergeRow', { name: record.source, n: String(record.merged) })}
               </span>
               <button
                 type="button"
                 className="mt-bucket-merge"
                 disabled={merging}
-                onClick={() => void mergeBucket(row.dir, row.name)}
+                onClick={() => void undoMerge(record)}
               >
-                {t('memoryTab.buckets.merge')}
+                {t('memoryTab.buckets.undo')}
               </button>
             </div>
           ))}
-        </div>
+        </details>
       )}
       {allBuckets.length > 1 && (
         <details className="mt-bucket-all">
@@ -891,9 +980,9 @@ export function MemoryTabView(props: ConvViewProps & MemoryTabViewProps): JSX.El
                     <button type="button" className="mt-btn" disabled={previewLoading} onClick={() => openPreview(activeRow)}>
                       {previewLoading ? t('memoryTab.previewLoading') : t('memoryTab.preview')}
                     </button>
-                    <button type="button" className="mt-btn" onClick={() => openWithSystem(activeRow, 'select')}>
-                      {t('memoryTab.revealInFolder')}
-                    </button>
+                    {/* 「在文件夹中显示」已移除（0.7.10）：DSH 是无控制台宿主，
+                        explorer 新建的窗口会被创建在不可见层，用户点了也看不到，
+                        留着只会误导。预览与记事本兜底仍在。 */}
                     <button type="button" className="mt-btn" onClick={() => openWithSystem(activeRow, 'open')}>
                       {t('memoryTab.open')}
                     </button>
