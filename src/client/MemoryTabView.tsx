@@ -786,6 +786,35 @@ export function MemoryTabView(props: ConvViewProps & MemoryTabViewProps): JSX.El
     }
   }
 
+  // 0.7.10：桶分三类，提示强度也不同——
+  //   unknown（无 .cwd 标记）→ 顶部醒目提示，需要用户判断；
+  //   own（旧版拼写、仍可自动读取）→ 收起在「可选合并」里，不打扰；
+  //   foreign（.cwd 指向别的项目）→ 不进这里，只在「全部记忆桶」总览里出现。
+  const unknownBuckets = orphanBuckets.filter((row) => row.kind === 'unknown')
+  // foreign 两类都不进（它们属于别的项目，用户 2026-12-10 明确要求别再提醒），
+  // 只在下方「全部记忆桶」总览里可查。
+  const ownBuckets = orphanBuckets.filter((row) => row.kind !== 'unknown' && row.kind !== 'foreign')
+  const bucketRow = (row: { name: string; dir: string; entries: number; kind?: string }) => (
+    <div key={row.dir} className="mt-bucket-row">
+      <span className="mt-bucket-name">
+        {t('memoryTab.buckets.desc', { name: row.name, entries: String(row.entries) })}
+        {row.kind === 'unknown' && (
+          <span className="mt-bucket-kind" title={t('memoryTab.buckets.kindUnknownHint')}>
+            {t('memoryTab.buckets.kindUnknown')}
+          </span>
+        )}
+      </span>
+      <button
+        type="button"
+        className="mt-bucket-merge"
+        disabled={merging}
+        onClick={() => void mergeBucket(row)}
+      >
+        {t('memoryTab.buckets.merge')}
+      </button>
+    </div>
+  )
+
   return (
     <div className="mt-panel">
       {notice !== null && (
@@ -835,41 +864,19 @@ export function MemoryTabView(props: ConvViewProps & MemoryTabViewProps): JSX.El
       </div>
       <p className="mt-warning">⚠️ {t('memoryTab.warning')}</p>
       {cwd !== null && <p className="mt-cwd">{t('memoryTab.cwd')}: {cwd}</p>}
-      {orphanBuckets.length > 0 && (
+      {unknownBuckets.length > 0 && (
         <div className="mt-bucket-notice">
           <div className="mt-bucket-title">
-            ⚠️ {t('memoryTab.buckets.title', { n: String(orphanBuckets.length) })}
+            ⚠️ {t('memoryTab.buckets.title', { n: String(unknownBuckets.length) })}
           </div>
-          {orphanBuckets.map((row) => {
-            const foreign = row.kind === 'foreign'
-            return (
-              <div key={row.dir} className="mt-bucket-row">
-                <span className="mt-bucket-name">
-                  {t('memoryTab.buckets.desc', { name: row.name, entries: String(row.entries) })}
-                  {row.kind === 'unknown' && (
-                    <span className="mt-bucket-kind" title={t('memoryTab.buckets.kindUnknownHint')}>
-                      {t('memoryTab.buckets.kindUnknown')}
-                    </span>
-                  )}
-                  {foreign && (
-                    <span className="mt-bucket-kind mt-bucket-kind-foreign" title={t('memoryTab.buckets.kindForeignHint')}>
-                      {t('memoryTab.buckets.kindForeign')}
-                    </span>
-                  )}
-                </span>
-                <button
-                  type="button"
-                  className="mt-bucket-merge"
-                  disabled={merging || foreign}
-                  title={foreign ? t('memoryTab.buckets.kindForeignHint') : undefined}
-                  onClick={() => void mergeBucket(row)}
-                >
-                  {t('memoryTab.buckets.merge')}
-                </button>
-              </div>
-            )
-          })}
+          {unknownBuckets.map(bucketRow)}
         </div>
+      )}
+      {ownBuckets.length > 0 && (
+        <details className="mt-bucket-merges">
+          <summary>{t('memoryTab.buckets.ownSummary', { n: String(ownBuckets.length) })}</summary>
+          {ownBuckets.map(bucketRow)}
+        </details>
       )}
       {merges.length > 0 && (
         <details className="mt-bucket-merges">

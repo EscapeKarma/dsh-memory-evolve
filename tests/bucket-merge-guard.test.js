@@ -132,3 +132,20 @@ test('撤销合并：未知记录 id 报错而不是静默成功', () => {
     clean(dir)
   }
 })
+
+test('源码契约：横幅只列「来源不明」的桶，可读取的旧桶折叠，其它项目的桶不进横幅', () => {
+  const view = readFileSync(join(process.cwd(), 'src', 'client', 'MemoryTabView.tsx'), 'utf8')
+  // 顶部醒目提示只对 unknown 生效（用户 2026-12-10 反馈：已确认属于别的项目
+  // 的桶不该再当“发现问题”提醒）。
+  assert.match(view, /unknownBuckets\.length > 0/)
+  assert.match(view, /unknownBuckets\.map\(bucketRow\)/)
+  assert.doesNotMatch(view, /orphanBuckets\.map\(/)
+  assert.match(view, /row\.kind === 'unknown'\)/)
+  // 其它项目的桶两类列表都不进，只在「全部记忆桶」总览里可见。
+  assert.match(view, /row\.kind !== 'foreign'/)
+  // 旧版升级留下的、仍能读到的桶收在折叠项里。
+  assert.match(view, /ownBuckets\.length > 0/)
+  assert.match(view, /memoryTab\.buckets\.ownSummary/)
+  const i18n = readFileSync(join(process.cwd(), 'src', 'client', 'index.ts'), 'utf8')
+  assert.ok(i18n.includes("'memoryTab.buckets.ownSummary': '有 {n} 个仍可读取的旧记忆桶"))
+})

@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-10 · v0.7.11
+
+### Improved
+
+- **Graded health-check notices (based on real-use feedback)**: only buckets with an "unknown source" (no `.cwd` marker) get the top warning banner; older buckets that can still be read are folded into "N older memory buckets can still be read (merge optional)"; buckets confirmed to belong to another project (`.cwd` points elsewhere) no longer appear in the notice at all and are only listed in the "all memory buckets" overview. The page stays quiet when there is nothing to act on.
+
 ## 2026-12-10 · v0.7.10
 
 ### Fixed
