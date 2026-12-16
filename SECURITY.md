@@ -19,7 +19,7 @@
 ### HTTP 接口（浏览器与本地脚本）
 
 - **宿主鉴权（v0.8.0）**：DSH 0.3.0 起 `WebRoute.auth` 默认 `'required'`，浏览器必须带有效会话 Cookie 才能到达插件路由；插件 11 处注册点全部显式声明该值，不依赖默认。`connection.requestRejection()` 已随宿主重构删除，插件不再调用它。
-- **插件自检（L1–L4，v0.5.0）**：写操作必须 `application/json`（跨站表单只能发 `text/plain`，被 415 拦）；`Sec-Fetch-Site: cross-site` 直接拒；`Origin` 必须与 `Host` 同值且 **Host 必须是本机回环**（防 DNS rebinding）；无 `Origin` 时要求 TCP 对端回环。**读端点同样受保护**——否则跨站能读走全部记忆。
+- **插件自检（L1–L4，v0.5.0）**：写操作必须 `application/json`（跨站表单只能发 `text/plain`，被 415 拦）；`Sec-Fetch-Site: cross-site` 直接拒；`Origin` 必须与 `Host` 同值且 **Host 必须是本机回环或显式命中 `trustedHosts`**（防 DNS rebinding）；无 `Origin` 时要求 TCP 对端回环，非回环对端仅在 Host 显式命中 `trustedHosts` 时放行，仅凭回环 Host 名称不会放行远端对端。**读端点同样受保护**——否则跨站能读走全部记忆。
 - **远程访问默认关闭**：局域网 / 内网穿透 / 反向代理需要显式配置 `trustedHosts`（默认空数组）；该白名单只影响插件自检，宿主鉴权仍然生效。
 - **写端点必须 POST**：会改状态的 `memory-sync/*` 端点不再接受 GET（v0.5.0）。
 
@@ -62,7 +62,7 @@ This plugin runs **inside the DSH host process**, so it inherits host privileges
 
 Implemented mitigations, by attack surface:
 
-- **HTTP routes**: host authentication first — since DSH 0.3.0 `WebRoute.auth` defaults to `'required'`, so browsers must present a valid session cookie before reaching plugin routes; all 11 registration points declare it explicitly. `connection.requestRejection()` was removed with the host refactor and is no longer called. The plugin's own check (v0.5.0) then applies: JSON-only writes (415), `Sec-Fetch-Site: cross-site` refused, `Origin` must equal `Host` **and** `Host` must be loopback (DNS-rebinding guard), loopback peer required when no `Origin`. Read endpoints are protected too. Remote access is opt-in via `trustedHosts`, which only affects this layer — host authentication still applies.
+- **HTTP routes**: host authentication first — since DSH 0.3.0 `WebRoute.auth` defaults to `'required'`, so browsers must present a valid session cookie before reaching plugin routes; all 11 registration points declare it explicitly. `connection.requestRejection()` was removed with the host refactor and is no longer called. The plugin's own check (v0.5.0) then applies: JSON-only writes (415), `Sec-Fetch-Site: cross-site` refused, `Origin` must equal `Host` **and** `Host` must be loopback or explicitly listed in `trustedHosts` (DNS-rebinding guard); without `Origin`, a loopback peer is required, and a non-loopback peer is accepted only when its Host explicitly matches `trustedHosts` — a loopback Host name alone never admits a remote peer. Read endpoints are protected too. Remote access is opt-in via `trustedHosts`, which only affects this layer — host authentication still applies.
 - **Files and processes**: sensitive-path refusal (`.ssh`, `.git`, `.env*`, `*.pem`, Windows credential stores, shell history …) normalised and lowercased, **re-checked after `realpath`**; canvas exposes only board nodes; `channelSendRoots` limits outbound attachments; CLI adapters are built-in-only; git/worker subprocesses get an allow-listed environment with tokens stripped; all Windows spawns are hidden; state files are written atomically with fsync.
 - **Content**: AI-proposed writes go through a confirmation queue; injected text is sanitised against forged role/heading lines; `§` is rejected in tool writes; zero runtime dependencies.
 

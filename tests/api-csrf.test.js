@@ -124,6 +124,24 @@ test('同源校验：无 Origin 且对端非回环（局域网/内网穿透）�
   assert.equal(failure.code, 'GUARD_REMOTE_PEER')
 })
 
+test('同源校验：trustedHosts 命中时，无 Origin 的远端读请求放行', () => {
+  const failure = guardRequest(req({
+    method: 'GET',
+    headers: { host: '192.168.1.20:7777' },
+    socket: { remoteAddress: '192.168.1.50' },
+  }), { trustedHosts: ['192.168.1.20'] })
+  assert.equal(failure, null)
+})
+
+test('同源校验：远端对端不能因 Host 是回环而通过', () => {
+  const failure = guardRequest(req({
+    method: 'GET',
+    headers: { host: '127.0.0.1:7777' },
+    socket: { remoteAddress: '192.168.1.50' },
+  }), { trustedHosts: ['192.168.1.99'] })
+  assert.equal(failure.code, 'GUARD_REMOTE_PEER')
+})
+
 test('同源校验：读端点也要挡（否则跨站可读走全部记忆）', () => {
   const failure = guardRequest(req({
     method: 'GET',

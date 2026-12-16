@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **`trustedHosts` now works for LAN / reverse-proxy requests**: browser GET requests normally omit `Origin`; non-loopback peers were previously rejected unconditionally on that path, even when the Host was listed in `trustedHosts`, so every plugin API call returned 403 over LAN and the settings and memory tabs were not registered. A remote peer is now accepted only when its Host explicitly matches `trustedHosts`; loopback hostnames do not automatically admit remote peers, and unlisted Hosts, cross-site requests and non-JSON writes remain rejected.
+
+### Tests
+
+- `tests/api-csrf.test.js` adds regression cases for a remote request without `Origin` allowed when its Host matches `trustedHosts`, and for a loopback Host not admitting a remote peer; remote requests without the allow-list remain rejected.
+
 ## 2026-12-16 · v0.9.1
 
 ### Fixed

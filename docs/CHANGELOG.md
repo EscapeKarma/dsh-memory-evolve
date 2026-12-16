@@ -1,5 +1,15 @@
 # 更新日志（Changelog）
 
+## 未发布
+
+### 修复
+
+- **`trustedHosts` 对局域网 / 反向代理请求生效**：浏览器发起的 GET 请求通常不带 `Origin`；此前非回环对端会在这条路径上被无条件拒绝，即使 Host 已列入 `trustedHosts`，导致 LAN 访问时插件 API 全部 403、设置与记忆 Tab 不注册。现在远端对端只有 Host 显式命中 `trustedHosts` 才放行；回环主机名不会自动放行远端对端，未配置的 Host、跨站请求、非 JSON 写请求仍按原规则拒绝。
+
+### 测试
+
+- `tests/api-csrf.test.js` 新增无 Origin 远端请求命中 `trustedHosts` 时放行，以及回环 Host 不能自动放行远端对端的回归用例；未配置白名单的远端请求继续拒绝。
+
 ## 2026-12-16 · v0.9.1
 
 ### 修复
