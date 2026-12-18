@@ -54,7 +54,7 @@ dsh plugin --profile web add @escapekarma49/dsh-memory-evolve        # npm packa
     reviewInterval: 10       # review every 10 user turns
 ```
 
-The common way, though, is **runtime configuration**: *Settings → Memory Evolve → Configuration* in DSH. Changes apply immediately, no restart and no YAML editing.
+The common way, though, is **runtime configuration**: *Settings → Memory Evolve → Configuration* in DSH. Changes stay a draft until you click **Save config** at the bottom. Once saved, most settings take effect immediately without a restart; newly enabled or disabled modules need a page refresh. No YAML editing is required.
 
 **Upgrading**:
 
@@ -127,10 +127,11 @@ On the AI side you gain these tools:
 | `de_coi*` | hand tasks to external AI agents (codex / kimi / grok / hermes) | off |
 | `de_broadcast` | inter-session messaging rooms, image attachments | off |
 | `de_canvas` | read/write the infinite canvas by node id | off |
-| `de_notify` / `de_channel_send` | notifications and direct pushes to IM (Feishu / QQ / WeChat / WeCom / web) | off |
+| `de_notify` | channel notifications: AI sends a notification when a task is done (marked "this is a notification"), to IM channels or the in-app web notification bell | off |
+| `de_channel_send` | direct channel send: no notification marker; sends text/images/files straight to IM or web, independent of the notification module | on |
 | `memory_evolve_search_local_files` | local document search (by name / content) | off |
 
-In one sentence: **it remembers you, manages for you, works for you, and works together with itself.** Most capabilities are off by default (so they don't occupy the model's tool list); enable them under *Settings → Memory Evolve → Configuration*.
+In one sentence: **it remembers you, manages for you, works for you, and works together with itself.** Core memory, todo and skill tools plus direct channel send (`de_channel_send`) are on by default (channel notifications `de_notify` are off by default); most other optional modules are off by default (so they don't occupy the model's tool list) — turn them on or off under *Settings → Memory Evolve → Configuration*.
 
 ---
 
@@ -245,9 +246,10 @@ Turn working methods into **prompts** (categorised, searchable, enable/disable-a
 
 ## Scenario 9: Working away from the desk (notifications + mobile)
 
-- **Channel notifications** (`de_notify`): "notify me on Feishu when the task is done" → Feishu / QQ / WeChat / WeCom, marked as a notification, with images or files;
-- **In-app notifications** (`de_notify channels=web`): land in the bell at the top right — unread badge, popover list, click to jump to the session, large detail dialog for long text, draggable/persistent position;
-- **Direct channel push** (`de_channel_send`): no notification marker, sends text/images/files straight to IM; attachments from local path, remote URL, base64 or **an image from the current session**;
+- **Channel notifications** (`de_notify`, off by default, controlled by the "Notifications" switch): "notify me on Feishu when the task is done" → Feishu / QQ / WeChat / WeCom, marked as a notification, with images or files; automatic COI completion notifications also belong to this module;
+- **In-app notifications** (`de_notify channels=web`, requires the notification module): land in the bell at the top right — unread badge, popover list, click to jump to the session, large detail dialog for long text, draggable/persistent position;
+- **Direct channel send** (`de_channel_send`, on by default, controlled by its own "Direct channel send" switch): no notification marker, sends text/images/files straight to Feishu/QQ/WeChat/WeCom or web; independent of the notification module; attachments from local path, remote URL, base64 or **an image from the current session**; sending to web still requires the notification module;
+- **Current limitations**: IM channels depend on the matching channel plugin (missing or old plugins report an error per channel); IM messages are not stored in the in-app notification history, and there is no retry or "Test notification" button; in-app web notifications are stored on this machine and can be marked read or deleted from the bell;
 - **Mobile**: the DSH UI adapts to phones (full-width chat, collapsed toolbar behind "⋯");
 - **Session filter**: show only running sessions in the sidebar.
 
@@ -319,7 +321,8 @@ Runtime settings live under *Settings → Memory Evolve → Configuration*, or i
 | `broadcastEnabled` | `false` | inter-session broadcast (rooms, `de_ws_*`) |
 | `canvasEnabled` | `false` | infinite canvas |
 | `advisorEnabled` | `false` | session review |
-| `notifyEnabled` | `false` | notifications (including in-app web) |
+| `notifyEnabled` | `false` | notification module (`de_notify`, COI automatic notifications and in-app web notifications; does NOT control direct channel send `de_channel_send`) |
+| `channelSendEnabled` | `true` | independent switch for direct channel send `de_channel_send`; on by default, toggleable in the configuration panel from 0.10.0; when off the tool is not registered and other features and the notification module are unaffected |
 | `skillReviewEnabled` | `false` | `true` = skills written directly without confirmation |
 | `skillDir` | `~/.agents/skills` | skill library directory |
 

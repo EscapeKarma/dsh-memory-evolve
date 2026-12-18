@@ -1,6 +1,15 @@
 # Changelog
 
-## Unreleased
+## 2026-12-18 · v0.10.0
+
+### Added
+
+- **Independent "Direct channel send (`de_channel_send`)" switch in the configuration panel**: sits beside the notification-module switch, backed by the runtime config key `channelSendEnabled` (still defaults to `true`, so existing behaviour is unchanged). Turning it off stops registering the `de_channel_send` tool so it does not occupy the model's tool list; other features and installed channel plugins are unaffected, turning it back on takes effect immediately, and the choice is saved across reloads.
+
+### Docs
+
+- **Corrected the notification and direct-send documentation**: the Chinese and English READMEs and the detailed guide now clearly separate `de_notify` (off by default, carries the "this is a notification" marker, includes automatic COI notifications and the built-in in-app web bell) from `de_channel_send` (on by default, an independent direct-send tool without the marker). They cover defaults, which switch controls what, and current limits (IM messages do not enter the in-app notification history and there is no retry or "Test notification" button); the over-broad "most capabilities off by default" wording and the wrong `de_channel_send` default are fixed, and `channelSendEnabled` is listed in the configuration quick reference.
+- **Unified the configuration save wording**: the top description, the saved notice and the bottom "Save config" button no longer contradict each other. Toggling a switch only edits a draft; clicking "Save config" writes and persists it. Most settings take effect immediately after saving, while newly enabled or disabled modules need a page refresh. The Chinese and English interface and docs now say the same thing.
 
 ### Fixed
 
@@ -9,6 +18,7 @@
 ### Tests
 
 - `tests/api-csrf.test.js` adds regression cases for a remote request without `Origin` allowed when its Host matches `trustedHosts`, and for a loopback Host not admitting a remote peer; remote requests without the allow-list remain rejected.
+- `tests/client-config-save.test.js` adds `channelSendEnabled` to the configuration-panel save fields and asserts that the source, built bundle and both Chinese/English labels contain the independent direct-send switch control.
 
 ## 2026-12-16 · v0.9.1
 

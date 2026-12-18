@@ -265,19 +265,29 @@ DSH 会话之间传递消息的轻量子功能，**独立于 COI 调度框架**�
 
 ## 渠道通知（de_notify）
 
-**"AI 完成任务后通过 IM 渠道主动发通知给你"** 的独立子模块（**独立开关 `notifyEnabled`，默认关闭**——注册即占模型工具列表；与 COI 调度/会话广播互不影响）。一期支持**飞书**单渠道（用户拍板）；QQ/微信/企业微信二期扩展。
+**"AI 完成任务后主动通过渠道发通知给你"** 的独立子模块（**独立开关 `notifyEnabled`，默认关闭**——开启才注册工具，关闭时不占模型工具列表；与 COI 调度/会话广播互不影响）。支持**飞书 / QQ / 微信 / 企业微信**（需对应渠道插件提供通知钩子；未装或旧版逐渠道如实报错）以及内置的 **web 站内通知**（零依赖，落到网页右上角铃铛）。
 
 - **两种触发**（用户拍板两者都要）：
-  - `de_notify` 手动工具：任何会话里模型自主调用（**随时可发、无频率限制**——用户拍板不做约束）；参数 `channels`（缺省 feishu，支持 all=全部已注册渠道）/ `content`（必填）/ `target`（可选，缺省=该渠道**最近交互的对话**，可显式传 chatKey 如 `p2p:oc_xxx`）；逐渠道返回成功/失败原因/消息 id，**失败如实呈现**。
+  - `de_notify` 手动工具：任何会话里模型自主调用（**随时可发、无频率限制**——用户拍板不做约束）；参数 `channels`（缺省 feishu，支持 feishu/qq/weixin/wecom/web，all=全部已注册渠道 + web）/ `content`（必填）/ `target`（可选，缺省=该渠道**最近交互的对话**，可显式传 chatKey 如 `p2p:oc_xxx`）；逐渠道返回成功/失败原因/消息 id，**失败如实呈现**。
   - COI 完成自动通知：COI 运行时配置 `coiNotifyChannels`（如 `"feishu"` / `"feishu,qq"`，null=关）——任务终态时自动发固定模板通知（`[COI] 任务 …（适配器）状态：摘要`），与 `coiNotifyCommand`（外部命令）可并存。
 - **架构（方案 A：渠道插件全局注册表，用户拍板）**：渠道插件（dsh-feishu 等**公共插件**）在 apply 时把主动发送能力登记到 `globalThis.__dshChannelNotify`（无侵入钩子）；本模块工具执行时读取调用，**零依赖**渠道插件：
   - 渠道插件没装 / 旧版本无钩子 → de_notify 如实报「渠道未注册」，主插件零影响；
   - 只装渠道插件不装本插件 → 渠道插件行为与官方版完全一致；
   - 渠道插件侧改造契约见 dsh-feishu 的 README「与 dsh-memory-evolve 的集成」节。
 - **前置条件**：飞书机器人主动发消息要求你添加过该机器人；通知默认发给「最近交互的飞书对话」（需曾与机器人聊过）。
-- **配置**：`notifyEnabled`（开关，记忆 Tab 运行时配置可切）/ COI 侧 `coiNotifyChannels`（COI 运行时配置）。
+- **配置**：`notifyEnabled`（通知模块开关，记忆 Tab 运行时配置可切；只控制 `de_notify` / COI 自动通知 / 内置 web 站内通知存储，不控制渠道直发 `de_channel_send`）/ `channelSendEnabled`（渠道直发独立开关，默认开，配置页可切）/ COI 侧 `coiNotifyChannels`（COI 运行时配置）。
 - **实现**（`lib/notify.js`）：`sendChannelNotify`（发送内核：注册表遍历 + 逐渠道回执 + 永不抛错）+ `notifyToolDefinition`（de_notify 工具定义）+ `installNotify`（独立装配）；COI 侧 `buildNotify`（lib/coi/index.js，命令+渠道组合回调，无配置时零开销）。
 - **附件来源（de_channel_send / de_notify 的 attachments）**：五选一——`path` 本地绝对路径 / `url` http(s) 远程自动下载 / `base64` 内联（配 fileName）/ `sessionImage: true`（**本会话最近一张图**：用户在 DSH 输入框粘贴/拖入发送的图，需 260810+ 快照）/ `attachmentId`（显式引用：先 `de_session_images` 列出本会话图片再精确转发；**仅限本会话事件引用过的图片**，与 host session.attachment 授权一致）；260809 无附件服务时 sessionImage/attachmentId 如实报错，path/url/base64 不受影响；`de_session_images` 查询工具独立开关 `sessionImageQueryEnabled`（默认关）。
+- **当前限制**：IM 渠道依赖对应渠道插件，未装或旧版会逐渠道如实报错；IM 通知/直发不会进入网页站内通知历史，也没有重试或「测试通知」按钮；web 站内通知会落盘，可在铃铛里查看、标为已读或删除。
+
+## 渠道直发（de_channel_send）
+
+**"AI 主动把文本/图片/文件直接发到渠道"** 的独立子模块，不带「这是通知」标注；与 `de_notify` 语义不同（直发 vs 通知），开关粒度独立、互不影响。
+
+- **独立开关**：`channelSendEnabled`，**默认开启**；0.10.0 起在「设置 → Memory Evolve → 配置」的通知模块旁有独立开关。关闭后 `de_channel_send` 工具不注册、不占模型工具清单，其他功能和已安装的渠道插件不受影响；重新开启立即生效，已发出的消息不会撤回。
+- **支持渠道**：飞书 / QQ / 微信 / 企业微信（需对应渠道插件提供 `sendMedia` 主动发送钩子，未装或旧版逐渠道如实报错）与内置的 `web`。发 `web` 会写入网页右上角站内通知存储（标记为直发），但需要同时开启通知模块 `notifyEnabled` 提供 web 存储，否则如实报「web 渠道未启用」；`all` = 全部已注册渠道 + web（若通知模块已开启）。
+- **与 de_notify 的区别**：`de_notify` 默认关、带「这是通知」标注，含 COI 自动通知；`de_channel_send` 默认开、直发不带标注，由模型在会话里主动调用。只开/关其中一个不影响另一个（仅 `de_channel_send` 的 web 分支依赖通知模块提供的站内存储）。
+- **实现**（`lib/notify.js`）：`sendChannelDirect`（直发内核）+ `channelSendToolDefinition`（`de_channel_send` 工具定义）+ `installChannelSend`（独立装配）；运行时由 `channelSendEnabled` 控制注册/卸载。
 
 ## 安装
 
@@ -377,7 +387,7 @@ agent 会通过 `memory` 工具读写记忆，通过 `skill_manage` 工具管理
 
 **设置入口（v0.3.0 起）**：插件总览、运行时配置与版本更新在 DSH 全局设置面板左侧导航的「**Memory Evolve**」里（`settings.section`，id=`memory-evolve`），三个子 Tab：**指南**（整个插件 30 秒速览）/ **配置**（运行时配置，见下）/ **版本**（检测并更新）。
 
-**配置**（原「运行时配置」）：`reviewEnabled` / `reviewInterval` / `skillReviewEnabled` / `perTurnProjectWrites` / `perTurnDailyWrites` / `perTurnKeyWrites` / `searchDocsEnabled`（本地文件搜索工具开关）/ `keyProgressiveDisclosure`、`memoryProgressiveDisclosure`、`userProgressiveDisclosure`（渐进式披露）/ `summaryMinChars`（v0.5.0 起：摘要模式下按条目长度折叠，0 关闭、建议 400）/ `projectInjectMode`、`dailyInjectMode`（v0.4.2 起：把 project / daily 日志按 `off`（默认）/ `tail:N` / `always` 注入快照，默认不注入以省缓存）等的表单修改，保存后**立即生效并持久化**（覆盖 config.yaml 对应项，重启不丢）。本地搜索 / COI 调度 / 提示词管理器 / 临时信息 / 画板 / 通知 / 会话评审的**启用开关都在这里**。
+**配置**（原「运行时配置」）：`reviewEnabled` / `reviewInterval` / `skillReviewEnabled` / `perTurnProjectWrites` / `perTurnDailyWrites` / `perTurnKeyWrites` / `searchDocsEnabled`（本地文件搜索工具开关）/ `keyProgressiveDisclosure`、`memoryProgressiveDisclosure`、`userProgressiveDisclosure`（渐进式披露）/ `summaryMinChars`（v0.5.0 起：摘要模式下按条目长度折叠，0 关闭、建议 400）/ `projectInjectMode`、`dailyInjectMode`（v0.4.2 起：把 project / daily 日志按 `off`（默认）/ `tail:N` / `always` 注入快照，默认不注入以省缓存）等的表单修改，需点击底部「保存配置」才会写入并持久化（覆盖 config.yaml 对应项，重启不丢）。保存后大部分设置**立即生效**；新启用或关闭的模块需刷新页面后生效。本地搜索 / COI 调度 / 提示词管理器 / 临时信息 / 画板 / 通知 / 会话评审的**启用开关都在这里**。
 
 **版本（v0.4.0 起按安装方式分流）**：页面先显示**安装方式**（`git clone` = 源码 / 市场与 `dsh plugin add` = 包）与当前版本号。
 

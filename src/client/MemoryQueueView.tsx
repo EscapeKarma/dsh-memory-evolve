@@ -120,6 +120,8 @@ interface RuntimeConfig {
   todoEnabled: boolean
   /** 渠道通知（de_notify，独立子模块，默认关）：AI 完成任务后经 IM 渠道主动发通知。 */
   notifyEnabled: boolean
+  /** 渠道直发（de_channel_send，独立子模块，默认开）：AI 主动把文本/图片/文件直发到渠道，不带通知标注。 */
+  channelSendEnabled: boolean
   /** 项目记忆跨设备同步（/memory_sync，独立子模块，默认关）：Git 对账。 */
   syncEnabled: boolean
   /** 会话评审 Advisor（独立子模块，默认关）：评审员挂每个会话实时评审。 */
@@ -318,6 +320,7 @@ export function MemoryQueueView(props: MemoryQueueViewProps): JSX.Element {
       bookmarkEnabled: draft.bookmarkEnabled,
       todoEnabled: draft.todoEnabled,
       notifyEnabled: draft.notifyEnabled,
+      channelSendEnabled: draft.channelSendEnabled,
       syncEnabled: draft.syncEnabled,
       canvasEnabled: draft.canvasEnabled,
       keyProgressiveDisclosure: draft.keyProgressiveDisclosure,
@@ -1030,6 +1033,18 @@ export function MemoryQueueView(props: MemoryQueueViewProps): JSX.Element {
                     className="me-switch"
                     checked={draft.notifyEnabled}
                     onChange={(event) => patchDraft({ notifyEnabled: event.target.checked })}
+                  />
+                </label>
+                <label className="me-field">
+                  <span className="me-field-label">
+                    {t('panel.config.channelSendEnabled')}
+                    <em className="me-field-hint">{t('panel.config.channelSendEnabled.hint')}</em>
+                  </span>
+                  <input
+                    type="checkbox"
+                    className="me-switch"
+                    checked={draft.channelSendEnabled}
+                    onChange={(event) => patchDraft({ channelSendEnabled: event.target.checked })}
                   />
                 </label>
                 <label className="me-field">

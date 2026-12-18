@@ -47,6 +47,7 @@ const PANEL_KEYS = [
   'bookmarkEnabled',
   'todoEnabled',
   'notifyEnabled',
+  'channelSendEnabled',
   'syncEnabled',
   'canvasEnabled',
   'keyProgressiveDisclosure',
@@ -103,4 +104,22 @@ test('RuntimeConfig 接口字段与保存键一致（类型即契约）', () => 
   const fields = [...body.matchAll(/^\s{2}([a-zA-Z]+)\??:/gm)].map((m) => m[1]).sort()
   const sent = [...SOURCE_PATCH.matchAll(/([a-zA-Z]+):\s*draft\.\1/g)].map((m) => m[1]).sort()
   assert.deepEqual(sent, fields, 'RuntimeConfig 声明了字段但 saveConfig 没发送（或反之）')
+})
+
+test('渠道直发开关有独立控件与中英文文案（源码 + 产物）', () => {
+  const source = readFileSync(SOURCE, 'utf8')
+  const bundle = readFileSync(BUNDLE, 'utf8')
+  const translations = readFileSync(join(ROOT, 'src', 'client', 'index.ts'), 'utf8')
+
+  assert.match(source, /checked=\{draft\.channelSendEnabled\}/, '源码配置页缺少 channelSendEnabled 的勾选绑定')
+  // esbuild 会把 TSX 的 JSX 属性编译成对象字面量 `checked: draft.channelSendEnabled`。
+  assert.match(bundle, /checked:\s*draft\.channelSendEnabled\b/, '构建产物配置页缺少 channelSendEnabled 的勾选绑定')
+  for (const text of [source, bundle]) {
+    assert.match(text, /patchDraft\(\{ channelSendEnabled: event\.target\.checked \}\)/, '配置页缺少 channelSendEnabled 的修改处理')
+  }
+  // 中英文各一套 label + hint
+  for (const key of ['channelSendEnabled', 'channelSendEnabled.hint']) {
+    const hits = translations.match(new RegExp(`'panel\\.config\\.${key.replace('.', '\\.')}':`, 'g')) ?? []
+    assert.equal(hits.length, 2, `panel.config.${key} 应在中文、英文文案中各出现一次`)
+  }
 })
