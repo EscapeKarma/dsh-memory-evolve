@@ -4,7 +4,7 @@ English summary at the bottom.
 
 ## 这个项目怎么运转
 
-本仓库是 [csyangwen/dsh-memory-evolve](https://github.com/csyangwen/dsh-memory-evolve) 的社区维护 fork。原作者已停更，由 [@EscapeKarma](https://github.com/EscapeKarma) 在业余时间维护：**issue 会看会回，但不承诺时限**；PR 只要能用、能测、不改坏别人正在用的东西，就会合并。
+本仓库是 [csyangwen/dsh-memory-evolve](https://github.com/csyangwen/dsh-memory-evolve) 的社区维护 fork，由 [@EscapeKarma](https://github.com/EscapeKarma) 持续维护。**它不是原作者的官方仓库，尚未获得原作者的正式背书或仓库转交授权**；我们已公开向原作者请求交接或说明态度（[原仓库 #129](https://github.com/csyangwen/dsh-memory-evolve/issues/129)）。维护在业余时间进行：**issue 会看会回，但不承诺时限**；PR 只要能用、能测、不改坏别人正在用的东西，就会合并。
 
 维护者的判断标准，按优先级排列：
 
@@ -146,7 +146,7 @@ curl -sIL -o /dev/null -w "%{http_code}
 ## English summary
 
 
-This is the community-maintained fork of `csyangwen/dsh-memory-evolve`. The original author is inactive; maintenance happens in spare time — issues are answered, but no SLA.
+This is a community-maintained fork of `csyangwen/dsh-memory-evolve`, kept going by [@EscapeKarma](https://github.com/EscapeKarma). It is not the original author's official repository and has not received formal endorsement or a repository transfer; we have publicly asked the upstream author about handover or clarification ([upstream #129](https://github.com/csyangwen/dsh-memory-evolve/issues/129)). Maintenance happens in spare time — issues are answered, but no SLA.
 
 - **Bug reports**: include DSH version, plugin version (*Settings → Memory Evolve → Version*), OS, reproduction steps and the exact error text. Search first.
 - **Security issues**: do **not** open a public issue — see [SECURITY.md](SECURITY.md).

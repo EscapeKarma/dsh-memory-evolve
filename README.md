@@ -12,7 +12,7 @@
 
 ## 这个仓库是什么
 
-原项目 [csyangwen/dsh-memory-evolve](https://github.com/csyangwen/dsh-memory-evolve)（800+ star）自 2026-10-30 起停止更新，11 月起 issue 无人回复。本仓库是社区维护的 fork，由 [@EscapeKarma](https://github.com/EscapeKarma) 接手，目前已完成：
+原项目 [csyangwen/dsh-memory-evolve](https://github.com/csyangwen/dsh-memory-evolve)（1000+ star）最近一次发布是 2026-09-28 的 v26092802。本仓库是社区维护的 fork，由 [@EscapeKarma](https://github.com/EscapeKarma) 自 2026-11-24 起持续维护：**它不是原作者的官方仓库，截至本版尚未获得原作者的正式背书或仓库转交授权**。我们已公开向原作者请求交接后续维护或说明态度（[原仓库 #129](https://github.com/csyangwen/dsh-memory-evolve/issues/129)），如未来获得正式授权会在这里更新说明。原版权声明、原作者及上游贡献者的署名均保留。目前已完成：
 
 | 版本 | 内容 |
 | --- | --- |

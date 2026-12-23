@@ -12,7 +12,7 @@ Docs: [Detailed feature reference (中文)](README-详细说明.md) · [Memory s
 
 ## What this repository is
 
-The upstream project [csyangwen/dsh-memory-evolve](https://github.com/csyangwen/dsh-memory-evolve) (800+ stars) stopped being maintained in late October 2026; issues have gone unanswered since November. This is the community-maintained fork, taken over by [@EscapeKarma](https://github.com/EscapeKarma). Progress so far:
+The upstream project [csyangwen/dsh-memory-evolve](https://github.com/csyangwen/dsh-memory-evolve) (1000+ stars) last published v26092802 on 2026-09-28. This repository is a community-maintained fork, kept going by [@EscapeKarma](https://github.com/EscapeKarma) since 2026-11-24: **it is not an official repository of the original author, and as of this release it has not received formal endorsement or transfer of ownership from the original author.** We have publicly asked the original author about handover or clarification ([upstream #129](https://github.com/csyangwen/dsh-memory-evolve/issues/129)); this notice will be updated if formal authorization is granted. The original copyright notice and the credits to the original author and upstream contributors are retained. Progress so far:
 
 | Version | Highlights |
 | --- | --- |

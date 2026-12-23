@@ -1,5 +1,12 @@
 # 更新日志（Changelog）
 
+## 2026-12-23 · v0.10.1
+
+### 文档
+
+- **统一社区维护身份说明**：中英文 README 与 CONTRIBUTING 明确写明本仓库是 `csyangwen/dsh-memory-evolve` 的社区维护 fork，由 EscapeKarma 自 2026-11-24 起持续维护；**不是原作者的官方仓库，尚未获得原作者的正式背书或仓库转交授权**。补充向原作者公开征求交接意见的原仓库 issue #129，并同步到 npm 包描述、GitHub 仓库简介和发布说明；原版权与署名保持不变。
+- **修正 npm 包名说明**：`dsh-memory-evolve` 这个未加前缀的 npm 包名属于另一位 npm 发布者，并非原作者账号，与本项目及原项目无官方关联；改正 v0.7.0 条目中“被上游作者占用”的错误说法。
+
 ## 2026-12-18 · v0.10.0
 
 ### 新增
@@ -241,7 +248,7 @@
 
 ### 变更
 
-- **包名改为 `@escapekarma49/dsh-memory-evolve`**（v0.7.0），以便在 npm 上以 scoped 包发布——旧的 `dsh-memory-evolve` 名字已被上游作者占用。**Loader 条目 id 仍是 `dsh-memory-evolve`**：profile 里的配置、记忆数据、设置页 key 都不变，只是依赖名变了。`cordis.patch.yml` 的 `name:` 与 `lib/index.js` 导出的 `name` 随之改为 scoped 包名。
+- **包名改为 `@escapekarma49/dsh-memory-evolve`**（v0.7.0），以便在 npm 上以 scoped 包发布——旧的 `dsh-memory-evolve` 名字属于另一位 npm 发布者，与本项目及原作者均无官方关联。**Loader 条目 id 仍是 `dsh-memory-evolve`**：profile 里的配置、记忆数据、设置页 key 都不变，只是依赖名变了。`cordis.patch.yml` 的 `name:` 与 `lib/index.js` 导出的 `name` 随之改为 scoped 包名。
 - 样式归属键跟随包名变为 `@escapekarma49/dsh-memory-evolve`；旧键 `dsh-memory-evolve` 留在 `LEGACY_OWNERS` 里，重新注入时自动迁回，不会留下无主标签。
 - 文档的安装命令改为 npm 首选（`dsh plugin --profile web add @escapekarma49/dsh-memory-evolve`），保留 `github:` 源码安装作为等价方式，并补了「从 v0.6.x 升级」的迁移说明。
 

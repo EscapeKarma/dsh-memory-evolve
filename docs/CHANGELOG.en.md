@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-23 · v0.10.1
+
+### Docs
+
+- **Unified statement of community-maintained status**: the Chinese and English READMEs and CONTRIBUTING now state that this repository is a community-maintained fork of `csyangwen/dsh-memory-evolve`, kept going by EscapeKarma since 2026-11-24; **it is not an official repository of the original author and has not received formal endorsement or a repository transfer**. Added the upstream issue #129 publicly asking the original author about handover; the same wording is reflected in the npm package description, GitHub repository description and release notes. Original copyright and credits are unchanged.
+- **Corrected the npm package-name note**: the unscoped `dsh-memory-evolve` npm package belongs to a different npm publisher, not the original author's account, and is not officially associated with this project or the upstream project. Fixed the v0.7.0 entry that said the name belonged to the upstream author.
+
 ## 2026-12-18 · v0.10.0
 
 ### Added
@@ -241,7 +248,7 @@ All version changes for this repository, in reverse chronological order.
 
 ### Changed
 
-- **The package is now named `@escapekarma49/dsh-memory-evolve`** (v0.7.0) so it can be published as a scoped npm package — the plain `dsh-memory-evolve` name still belongs to the upstream author. **The Loader entry id stays `dsh-memory-evolve`**: profile config, memory data and the settings-page key are unchanged; only the dependency name moves. `cordis.patch.yml`'s `name:` and the `name` exported from `lib/index.js` follow the scoped package name.
+- **The package is now named `@escapekarma49/dsh-memory-evolve`** (v0.7.0) so it can be published as a scoped npm package — the plain `dsh-memory-evolve` name belongs to a different npm publisher, not the original author's account, and is not officially associated with this project or the upstream project. **The Loader entry id stays `dsh-memory-evolve`**: profile config, memory data and the settings-page key are unchanged; only the dependency name moves. `cordis.patch.yml`'s `name:` and the `name` exported from `lib/index.js` follow the scoped package name.
 - The style-ownership key follows the package name (`@escapekarma49/dsh-memory-evolve`); the old key `dsh-memory-evolve` stays in `LEGACY_OWNERS` and is migrated on the next injection, so no orphan tags are left behind.
 - Install commands in the docs now prefer npm (`dsh plugin --profile web add @escapekarma49/dsh-memory-evolve`), keep `github:` as an equivalent source install, and document the v0.6.x → v0.7.0 migration.
 
