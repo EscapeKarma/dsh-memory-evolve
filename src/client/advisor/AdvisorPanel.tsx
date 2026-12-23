@@ -8,6 +8,7 @@
 import { Component, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { confirmDialog } from '../dialog.tsx'
+import { tr } from './advisor-locale.ts'
 import type { PropsRuntime, Translate } from '@deepseek-ai/dsh-client-ui-slots'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import {
@@ -16,6 +17,7 @@ import {
   type AdvisorScopes,
   type AdvisorHistoryFilters,
   type AdvisorNoteSeverity,
+  type AdvisorOutcome,
   type AdvisorReviewItem,
   type AdvisorRuntimeStatus,
   type AdvisorSeverity,
@@ -25,7 +27,7 @@ import {
 } from './advisor-store.ts'
 
 export type AdvisorHostProps = PropsRuntime<'conversation.session.header.actions'> & {
-  /** index.ts 传入的插件 locale 翻译函数；面板主体按需求固定中文。 */
+  /** index.ts 传入的插件 locale 翻译函数。 */
   t?: Translate
 }
 
@@ -55,52 +57,38 @@ interface CapsuleDragState {
   dragged: boolean
 }
 
-/** English browser → English panel labels; anything else keeps Chinese. */
-const isEn = (): boolean => typeof navigator !== 'undefined' && navigator.language?.toLowerCase().startsWith('en')
-
 const STATUS_META: Record<AdvisorRuntimeStatus, { icon: string; label: string; cls: string }> = {
-  get disabled() { return { icon: '✖', label: isEn() ? 'Disabled' : '已停用', cls: 'advisor-status-disabled' } },
-  get idle() { return { icon: '●', label: isEn() ? 'Idle' : '空闲', cls: 'advisor-status-idle' } },
-  get reviewing() { return { icon: '◐', label: isEn() ? 'Reviewing' : '评审中', cls: 'advisor-status-reviewing' } },
-  get quota_exhausted() { return { icon: '⏸', label: isEn() ? 'Paused' : '已暂停', cls: 'advisor-status-paused' } },
-  get halted() { return { icon: '⚠', label: isEn() ? 'Halted' : '已终止', cls: 'advisor-status-halted' } },
+  get disabled() { return { icon: '✖', label: tr('已停用', 'Disabled'), cls: 'advisor-status-disabled' } },
+  get idle() { return { icon: '●', label: tr('空闲', 'Idle'), cls: 'advisor-status-idle' } },
+  get reviewing() { return { icon: '◐', label: tr('评审中', 'Reviewing'), cls: 'advisor-status-reviewing' } },
+  get quota_exhausted() { return { icon: '⏸', label: tr('已暂停', 'Paused'), cls: 'advisor-status-paused' } },
+  get halted() { return { icon: '⚠', label: tr('已终止', 'Halted'), cls: 'advisor-status-halted' } },
 }
 
 const SEVERITY_META: Record<AdvisorNoteSeverity, { label: string; cls: string }> = {
   // Q1：info 最低等级（默认仅记录不注入，面板照常展示）
-  info: { get label() { return isEn() ? 'info · note' : 'info · 记录' }, cls: 'advisor-severity-info' },
-  nit: { get label() { return isEn() ? 'nit · suggestion' : 'nit · 建议' }, cls: 'advisor-severity-nit' },
-  concern: { get label() { return isEn() ? 'concern · watch' : 'concern · 关注' }, cls: 'advisor-severity-concern' },
-  blocker: { get label() { return isEn() ? 'blocker · blocking' : 'blocker · 阻断' }, cls: 'advisor-severity-blocker' },
+  info: { get label() { return tr('info · 记录', 'info · note') }, cls: 'advisor-severity-info' },
+  nit: { get label() { return tr('nit · 建议', 'nit · suggestion') }, cls: 'advisor-severity-nit' },
+  concern: { get label() { return tr('concern · 关注', 'concern · watch') }, cls: 'advisor-severity-concern' },
+  blocker: { get label() { return tr('blocker · 阻断', 'blocker · blocking') }, cls: 'advisor-severity-blocker' },
   // Q4：问答回复（用户提问的直接回答，非评审建议）
-  answer: { get label() { return isEn() ? 'answer' : '回答' }, cls: 'advisor-severity-answer' },
+  answer: { get label() { return tr('回答', 'answer') }, cls: 'advisor-severity-answer' },
 }
 
-function outcomeLabel(outcome: keyof typeof OUTCOME_ZH): string {
-  return isEn() ? OUTCOME_EN[outcome] : OUTCOME_ZH[outcome]
+function outcomeLabel(outcome: AdvisorOutcome): string {
+  switch (outcome) {
+    case 'delivered': return tr('已送达', 'Delivered')
+    // Q1：info 级默认仅记录（事件照发、面板可见，会话流不受打扰）
+    case 'recorded': return tr('已记录', 'Recorded')
+    // Q4：问答回答已注入会话流
+    case 'answered': return tr('已回答', 'Answered')
+    case 'suppressed': return tr('已抑制', 'Suppressed')
+    case 'no-note': return tr('无建议', 'No note')
+    case 'dropped': return tr('已丢弃', 'Dropped')
+    case 'failed': return tr('评审失败', 'Review failed')
+    case 'cancelled': return tr('已取消', 'Cancelled')
+  }
 }
-const OUTCOME_ZH = {
-  delivered: '已送达',
-  // Q1：info 级默认仅记录（事件照发、面板可见，会话流不受打扰）
-  recorded: '已记录',
-  // Q4：问答回答已注入会话流
-  answered: '已回答',
-  suppressed: '已抑制',
-  'no-note': '无建议',
-  dropped: '已丢弃',
-  failed: '评审失败',
-  cancelled: '已取消',
-} as const
-const OUTCOME_EN = {
-  delivered: 'Delivered',
-  recorded: 'Recorded',
-  answered: 'Answered',
-  suppressed: 'Suppressed',
-  'no-note': 'No note',
-  dropped: 'Dropped',
-  failed: 'Review failed',
-  cancelled: 'Cancelled',
-} as const
 
 function pad2(value: number): string {
   return value < 10 ? `0${value}` : String(value)
@@ -123,12 +111,12 @@ function formatElapsed(ms: number): string {
 }
 
 function formatAgo(ts: number | null): string {
-  if (ts === null) return '暂无活动'
+  if (ts === null) return tr('暂无活动', 'No activity yet')
   const delta = Math.max(0, Date.now() - ts)
-  if (delta < 5_000) return '刚刚'
-  if (delta < 60_000) return `${Math.floor(delta / 1_000)} 秒前`
-  if (delta < 3_600_000) return `${Math.floor(delta / 60_000)} 分钟前`
-  return `${Math.floor(delta / 3_600_000)} 小时前`
+  if (delta < 5_000) return tr('刚刚', 'just now')
+  if (delta < 60_000) return tr(`${Math.floor(delta / 1_000)} 秒前`, `${Math.floor(delta / 1_000)}s ago`)
+  if (delta < 3_600_000) return tr(`${Math.floor(delta / 60_000)} 分钟前`, `${Math.floor(delta / 60_000)}m ago`)
+  return tr(`${Math.floor(delta / 3_600_000)} 小时前`, `${Math.floor(delta / 3_600_000)}h ago`)
 }
 
 function shortSession(sessionId: string): string {
@@ -323,8 +311,8 @@ export function AdvisorHost(props: AdvisorHostProps): JSX.Element {
     : 'advisor-capsule-idle'
 
   const headerTitle = panelEnabled
-    ? (props.t?.('advisor.header.toggle.title') ?? '打开或折叠会话评审面板')
-    : 'Advisor 面板显示已关闭；点击可打开设置'
+    ? (props.t?.('advisor.header.toggle.title') ?? tr('打开或折叠会话评审面板', 'Open or collapse the Advisor review panel'))
+    : tr('Advisor 面板显示已关闭；点击可打开设置', 'The Advisor panel is disabled; click to open settings')
 
   // 2026-08-13 用户反馈：设置 Tab 的「会话评审（Advisor）」是模块总闸——
   // **总闸关闭**时评审入口（头部按钮、悬浮胶囊、面板）整体不渲染，模块
@@ -352,13 +340,13 @@ export function AdvisorHost(props: AdvisorHostProps): JSX.Element {
         onPointerMove={onCapsulePointerMove}
         onPointerUp={finishCapsuleDrag}
         onPointerCancel={finishCapsuleDrag}
-        aria-label="展开会话评审面板"
-        title="展开会话评审面板（按住可沿右边缘上下拖动）"
+        aria-label={tr('展开会话评审面板', 'Expand the Advisor review panel')}
+        title={tr('展开会话评审面板（按住可沿右边缘上下拖动）', 'Expand the Advisor review panel (press and drag along the right edge to move)')}
       >
         <span className="advisor-capsule-icon" aria-hidden="true">◉</span>
         <span className="advisor-capsule-label">Advisor</span>
         {snapshot.unreadCount > 0 && (
-          <span className="advisor-unread" aria-label={`${snapshot.unreadCount} 条未读评审`}>
+          <span className="advisor-unread" aria-label={tr(`${snapshot.unreadCount} 条未读评审`, `${snapshot.unreadCount} unread review${snapshot.unreadCount === 1 ? '' : 's'}`)}>
             {snapshot.unreadCount > 99 ? '99+' : snapshot.unreadCount}
           </span>
         )}
@@ -378,7 +366,7 @@ export function AdvisorHost(props: AdvisorHostProps): JSX.Element {
         title={headerTitle}
       >
         <span aria-hidden="true">◉</span>
-        <span>{props.t?.('advisor.header.toggle') ?? '会话评审'}</span>
+        <span>{props.t?.('advisor.header.toggle') ?? tr('会话评审', 'Session review')}</span>
         {snapshot.unreadCount > 0 && (
           <span className="advisor-header-unread" aria-hidden="true">
             {snapshot.unreadCount > 99 ? '99+' : snapshot.unreadCount}
@@ -459,7 +447,7 @@ export function AdvisorPanel({ store, snapshot, onCollapse }: AdvisorPanelProps)
     const stats = snapshot.status?.conversationStats
     if (stats === null || stats === undefined) return null
     const k = stats.charCount / 1000
-    if (k < 1) return `${stats.charCount} 字`
+    if (k < 1) return tr(`${stats.charCount} 字`, `${stats.charCount} chars`)
     return `${k >= 10 ? Math.round(k) : k.toFixed(1)} K`
   }, [snapshot.status?.conversationStats])
 
@@ -467,7 +455,7 @@ export function AdvisorPanel({ store, snapshot, onCollapse }: AdvisorPanelProps)
   const statusMeta = STATUS_META[status]
   // 2026-08-12 用户反馈：owner 优先用 status 兜底（评审卡片未产生时
   // 也能显示会话名/工作空间），再回退评审卡片的 identity
-  const ownerLabel = `${snapshot.status?.sessionName ?? identity.sessionName ?? shortSession(snapshot.sessionId)} · ${snapshot.status?.workspace ?? identity.workspace ?? '工作空间未知'}`
+  const ownerLabel = `${snapshot.status?.sessionName ?? identity.sessionName ?? shortSession(snapshot.sessionId)} · ${snapshot.status?.workspace ?? identity.workspace ?? tr('工作空间未知', 'Unknown workspace')}`
   const workspaceOptions = useMemo(() => {
     const values = new Set<string>()
     for (const record of snapshot.records) {
@@ -500,11 +488,11 @@ export function AdvisorPanel({ store, snapshot, onCollapse }: AdvisorPanelProps)
   }
 
   return (
-    <aside className="advisor-panel" aria-label="会话评审悬浮面板">
+    <aside className="advisor-panel" aria-label={tr('会话评审悬浮面板', 'Advisor floating panel')}>
       <header className="advisor-panel-header">
         <div className="advisor-panel-heading">
           <div className="advisor-title-row">
-            <strong className="advisor-title">会话评审</strong>
+            <strong className="advisor-title">{tr('会话评审', 'Session review')}</strong>
             <span className={`advisor-status-badge ${statusMeta.cls}`} title={snapshot.status?.phase || statusMeta.label}>
               <span className="advisor-status-icon" aria-hidden="true">{statusMeta.icon}</span>
               {statusMeta.label}
@@ -512,12 +500,12 @@ export function AdvisorPanel({ store, snapshot, onCollapse }: AdvisorPanelProps)
           </div>
           <div className="advisor-owner" title={ownerLabel}>{ownerLabel}</div>
         </div>
-        <button type="button" className="advisor-icon-button" onClick={onCollapse} aria-label="折叠 Advisor 面板" title="折叠">
+        <button type="button" className="advisor-icon-button" onClick={onCollapse} aria-label={tr('折叠 Advisor 面板', 'Collapse Advisor panel')} title={tr('折叠', 'Collapse')}>
           —
         </button>
       </header>
 
-      <section className="advisor-status-strip" aria-label="Advisor 运行状态">
+      <section className="advisor-status-strip" aria-label={tr('Advisor 运行状态', 'Advisor status')}>
         <button
           type="button"
           role="switch"
@@ -525,14 +513,14 @@ export function AdvisorPanel({ store, snapshot, onCollapse }: AdvisorPanelProps)
           className={`advisor-switch${snapshot.status?.effectiveEnabled ? ' advisor-switch-on' : ''}`}
           disabled={snapshot.statusLoading || snapshot.status === null}
           onClick={() => void store.toggleSession(!(snapshot.status?.effectiveEnabled ?? false))}
-          title="仅切换当前会话；不会修改全局默认开关"
+          title={tr('仅切换当前会话；不会修改全局默认开关', 'Toggles this session only; does not change the global default')}
         >
           <span className="advisor-switch-track"><span className="advisor-switch-thumb" /></span>
-          <span>{snapshot.status?.effectiveEnabled ? '本会话已启用' : '本会话未启用'}</span>
+          <span>{snapshot.status?.effectiveEnabled ? tr('本会话已启用', 'Enabled for this session') : tr('本会话未启用', 'Not enabled for this session')}</span>
         </button>
         <div className="advisor-status-facts">
           <span className="advisor-model" title={`${snapshot.status?.provider ?? '—'} / ${snapshot.status?.model ?? '—'}`}>
-            {snapshot.status?.model ?? '模型未解析'}
+            {snapshot.status?.model ?? tr('模型未解析', 'Model not resolved')}
           </span>
           <span>{formatAgo(snapshot.lastActivityAt)}</span>
           {(snapshot.status?.pendingCount ?? 0) > 0 && (
@@ -543,22 +531,22 @@ export function AdvisorPanel({ store, snapshot, onCollapse }: AdvisorPanelProps)
 
       {snapshot.status?.gateStatus !== undefined && snapshot.status.gateStatus !== 'ok' && (
         <div className="advisor-warning" role="status">
-          模型门禁未通过：{snapshot.status.disabledReason ?? (snapshot.status.gateStatus === 'config-incomplete'
-            ? 'provider/model 必须同时填写或同时留空'
-            : '当前会话模型不可用')}
+          {tr('模型门禁未通过：', 'Model gate not passed: ')}{snapshot.status.disabledReason ?? (snapshot.status.gateStatus === 'config-incomplete'
+            ? tr('provider/model 必须同时填写或同时留空', 'provider and model must be filled in together or both left empty')
+            : tr('当前会话模型不可用', 'The current session model is unavailable'))}
         </div>
       )}
       {snapshot.statusError !== null && (
-        <ErrorNotice text={`状态加载失败：${snapshot.statusError}`} onRetry={() => void store.refreshStatus()} />
+        <ErrorNotice text={`${tr('状态加载失败：', 'Failed to load status: ')}${snapshot.statusError}`} onRetry={() => void store.refreshStatus()} />
       )}
       {snapshot.notice !== null && (
         <div className={`advisor-notice advisor-notice-${snapshot.notice.kind}`} role="status">
           <span>{snapshot.notice.text}</span>
-          <button type="button" className="advisor-notice-close" onClick={() => store.clearNotice()} aria-label="关闭提示">×</button>
+          <button type="button" className="advisor-notice-close" onClick={() => store.clearNotice()} aria-label={tr('关闭提示', 'Dismiss notice')}>×</button>
         </div>
       )}
 
-      <div className="advisor-tabs" role="tablist" aria-label="评审数据视图">
+      <div className="advisor-tabs" role="tablist" aria-label={tr('评审数据视图', 'Review data views')}>
         {/* 2026-08-12 用户拍板：约束 Tab 放最前——对本会话评审员的层级约束 */}
         <button
           type="button"
@@ -567,7 +555,7 @@ export function AdvisorPanel({ store, snapshot, onCollapse }: AdvisorPanelProps)
           className={`advisor-tab${tab === 'scopes' ? ' advisor-tab-active' : ''}`}
           onClick={() => setTab('scopes')}
         >
-          约束
+          {tr('约束', 'Scopes')}
         </button>
         <button
           type="button"
@@ -576,7 +564,7 @@ export function AdvisorPanel({ store, snapshot, onCollapse }: AdvisorPanelProps)
           className={`advisor-tab${tab === 'live' ? ' advisor-tab-active' : ''}`}
           onClick={() => setTab('live')}
         >
-          实时
+          {tr('实时', 'Live')}
         </button>
         <button
           type="button"
@@ -585,7 +573,7 @@ export function AdvisorPanel({ store, snapshot, onCollapse }: AdvisorPanelProps)
           className={`advisor-tab${tab === 'history' ? ' advisor-tab-active' : ''}`}
           onClick={() => setTab('history')}
         >
-          记录
+          {tr('记录', 'History')}
         </button>
         {/* 2026-08-12 用户反馈：设置移入独立 Tab（交互统一） */}
         <button
@@ -595,7 +583,7 @@ export function AdvisorPanel({ store, snapshot, onCollapse }: AdvisorPanelProps)
           className={`advisor-tab${tab === 'settings' ? ' advisor-tab-active' : ''}`}
           onClick={() => setTab('settings')}
         >
-          设置
+          {tr('设置', 'Settings')}
         </button>
       </div>
 
@@ -606,16 +594,16 @@ export function AdvisorPanel({ store, snapshot, onCollapse }: AdvisorPanelProps)
       ) : tab === 'live' ? (
         /* 2026-08-12 用户反馈：指令区（发指令/新建评审会话）只在实时 tab 显示 */
         <div className="advisor-live">
-        <section ref={flowRef} className="advisor-flow" onScroll={onFlowScroll} aria-label="实时评审流">
+        <section ref={flowRef} className="advisor-flow" onScroll={onFlowScroll} aria-label={tr('实时评审流', 'Live review stream')}>
           {snapshot.eventsError !== null && (
-            <ErrorNotice text={`实时流加载失败：${snapshot.eventsError}`} onRetry={() => store.resetCursorAndLive()} />
+            <ErrorNotice text={`${tr('实时流加载失败：', 'Failed to load the live stream: ')}${snapshot.eventsError}`} onRetry={() => store.resetCursorAndLive()} />
           )}
-          {snapshot.eventsLoading && snapshot.reviews.length === 0 && <LoadingBlock text="正在连接 Advisor 实时流…" />}
+          {snapshot.eventsLoading && snapshot.reviews.length === 0 && <LoadingBlock text={tr('正在连接 Advisor 实时流…', 'Connecting to the Advisor live stream…')} />}
           {!snapshot.eventsLoading && snapshot.reviews.length === 0 && snapshot.eventsError === null && (
             <div className="advisor-empty">
               {snapshot.status?.effectiveEnabled
-                ? '暂无评审活动。新的评审会在这里实时出现。'
-                : '未启用：可使用上方会话开关，或在下方设置中开启 Advisor。'}
+                ? tr('暂无评审活动。新的评审会在这里实时出现。', 'No review activity yet. New reviews will appear here in real time.')
+                : tr('未启用：可使用上方会话开关，或在下方设置中开启 Advisor。', 'Not enabled. Use the session switch above, or enable Advisor in the settings below.')}
             </div>
           )}
           {snapshot.reviews.map((item, index) => (
@@ -635,11 +623,11 @@ export function AdvisorPanel({ store, snapshot, onCollapse }: AdvisorPanelProps)
                 if (node !== null) node.scrollTop = node.scrollHeight
               }}
             >
-              回到最新
+              {tr('回到最新', 'Jump to latest')}
             </button>
           )}
         </section>
-                <section className="advisor-instructions" aria-label="Advisor 指令区">
+                <section className="advisor-instructions" aria-label={tr('Advisor 指令区', 'Advisor instructions')}>
         <div className="advisor-instruction-compose">
         <textarea
         className="advisor-textarea advisor-instruction-input"
@@ -648,7 +636,7 @@ export function AdvisorPanel({ store, snapshot, onCollapse }: AdvisorPanelProps)
         value={instruction}
         onChange={(event) => setInstruction(event.target.value)}
         onKeyDown={onInstructionKeyDown}
-        placeholder="给会话评审发指令…（Enter 发送，Shift+Enter 换行）"
+        placeholder={tr('给会话评审发指令…（Enter 发送，Shift+Enter 换行）', 'Send an instruction to Advisor… (Enter to send, Shift+Enter for a new line)')}
         />
         <button
         type="button"
@@ -656,17 +644,16 @@ export function AdvisorPanel({ store, snapshot, onCollapse }: AdvisorPanelProps)
         disabled={snapshot.instructionMutating || instruction.trim() === ''}
         onClick={() => void submitInstruction()}
         >
-        发送
+        {tr('发送', 'Send')}
         </button>
         </div>
         <div className="advisor-steer-hint">
-        评审建议按严重度实时送达（nit/concern/blocker 走 steer，info 默认仅记录）；
-        指令框提问会立即触发 Advisor 回答并注入会话流。
+        {tr('评审建议按严重度实时送达（nit/concern/blocker 走 steer，info 默认仅记录）；指令框提问会立即触发 Advisor 回答并注入会话流。', 'Review notes are delivered in real time by severity (nit/concern/blocker use steer; info is recorded only by default). Questions in the instruction box immediately trigger an Advisor answer that is injected into the session stream.')}
         </div>
         {/* Q3 重构：评审员会话管理——上下文统计 + 新建评审会话 */}
         <div className="advisor-conversation-bar">
-        <span className="advisor-conversation-stats" title="评审员持续会话已占用的上下文（字符数估算，中文 1 字≈1 token；对比模型上下文窗口判断是否新建评审会话）">
-        {latestEpoch !== null ? `评审会话 #${latestEpoch}` : '评审会话'} · 上下文 {latestContextCount} 条
+        <span className="advisor-conversation-stats" title={tr('评审员持续会话已占用的上下文（字符数估算，中文 1 字≈1 token；对比模型上下文窗口判断是否新建评审会话）', 'Context used by the reviewer’s ongoing conversation (estimated by character count; compare it with the model context window to decide whether to start a new review conversation)')}>
+        {latestEpoch !== null ? tr(`评审会话 #${latestEpoch}`, `Review conversation #${latestEpoch}`) : tr('评审会话', 'Review conversation')} · {tr(`上下文 ${latestContextCount} 条`, `${latestContextCount} context item${latestContextCount === 1 ? '' : 's'}`)}
         {contextChars !== null && ` · ≈${contextChars}`}
         </span>
         <button
@@ -675,13 +662,13 @@ export function AdvisorPanel({ store, snapshot, onCollapse }: AdvisorPanelProps)
         disabled={snapshot.instructionMutating}
         onClick={async () => {
         // 页面内确认框（不用原生 confirm：关掉会丢键盘焦点，issue #88）。
-        if (await confirmDialog('新建评审会话将清空评审员的全部上下文与记忆（评审员从零开始）。\n确认后可在第一条指令中告知背景信息。')) {
+        if (await confirmDialog(tr('新建评审会话将清空评审员的全部上下文与记忆（评审员从零开始）。\n确认后可在第一条指令中告知背景信息。', 'Starting a new review conversation clears all of the reviewer’s context and memory (the reviewer starts from scratch).\nAfter confirming, you can give background information in your first instruction.'))) {
         void store.resetConversation()
         }
         }}
-        title="清空评审员持续会话（上下文+记忆），从零开始；适合换任务/控制上下文长度"
+        title={tr('清空评审员持续会话（上下文+记忆），从零开始；适合换任务/控制上下文长度', 'Clear the reviewer’s ongoing conversation (context + memory) and start from scratch; useful when switching tasks or controlling context length')}
         >
-        🔄 新建评审会话
+        🔄 {tr('新建评审会话', 'New review conversation')}
         </button>
         </div>
         <button
@@ -690,18 +677,18 @@ export function AdvisorPanel({ store, snapshot, onCollapse }: AdvisorPanelProps)
         aria-expanded={pendingOpen}
         onClick={() => setPendingOpen((value) => !value)}
         >
-        <span>待消费指令 ({snapshot.pending.length})</span>
+        <span>{tr('待消费指令', 'Pending instructions')} ({snapshot.pending.length})</span>
         <span aria-hidden="true">{pendingOpen ? '▴' : '▾'}</span>
         </button>
         {pendingOpen && (
         <div className="advisor-pending-list">
-        {snapshot.instructionsLoading && <span className="advisor-muted">加载中…</span>}
+        {snapshot.instructionsLoading && <span className="advisor-muted">{tr('加载中…', 'Loading…')}</span>}
         {!snapshot.instructionsLoading && snapshot.pending.length === 0 && (
-        <span className="advisor-muted">暂无待消费指令</span>
+        <span className="advisor-muted">{tr('暂无待消费指令', 'No pending instructions')}</span>
         )}
         {snapshot.pending.map((item) => (
         <div key={item.id} className="advisor-pending-item">
-        <span className="advisor-pending-state">{item.state === 'reserved' ? '消费中' : '待消费'}</span>
+        <span className="advisor-pending-state">{item.state === 'reserved' ? tr('消费中', 'Delivering') : tr('待消费', 'Pending')}</span>
         <span className="advisor-pending-text" title={item.text}>{item.text}</span>
         </div>
         ))}
@@ -712,7 +699,7 @@ export function AdvisorPanel({ store, snapshot, onCollapse }: AdvisorPanelProps)
         disabled={snapshot.instructionMutating}
         onClick={() => void store.clearInstructions()}
         >
-        清空待消费指令
+        {tr('清空待消费指令', 'Clear pending instructions')}
         </button>
         )}
         </div>
@@ -720,7 +707,7 @@ export function AdvisorPanel({ store, snapshot, onCollapse }: AdvisorPanelProps)
         {snapshot.instructionsError !== null && (
         <div className="advisor-inline-error">
         {snapshot.instructionsError}
-        <button type="button" className="advisor-link" onClick={() => void store.refreshInstructions()}>重试</button>
+        <button type="button" className="advisor-link" onClick={() => void store.refreshInstructions()}>{tr('重试', 'Retry')}</button>
         </div>
         )}
         </section>
@@ -729,40 +716,40 @@ export function AdvisorPanel({ store, snapshot, onCollapse }: AdvisorPanelProps)
         /* 2026-08-12 用户反馈：会话评审设置移入独立 Tab（交互统一） */
         <SettingsDisclosure store={store} snapshot={snapshot} />
       ) : (
-        <section className="advisor-history" aria-label="历史评审记录">
+        <section className="advisor-history" aria-label={tr('历史评审记录', 'Review history')}>
           <div className="advisor-history-filters">
             <select
               className="advisor-select"
               value={filters.session}
               onChange={(event) => setFilters({ ...filters, session: event.target.value as 'current' | 'all' })}
-              aria-label="会话筛选"
+              aria-label={tr('会话筛选', 'Session filter')}
             >
-              <option value="current">当前会话</option>
-              <option value="all">全部会话</option>
+              <option value="current">{tr('当前会话', 'Current session')}</option>
+              <option value="all">{tr('全部会话', 'All sessions')}</option>
             </select>
             <select
               className="advisor-select"
               value={filters.severity}
               onChange={(event) => setFilters({ ...filters, severity: event.target.value as '' | AdvisorNoteSeverity })}
-              aria-label="严重度筛选"
+              aria-label={tr('严重度筛选', 'Severity filter')}
             >
-              <option value="">全部严重度</option>
+              <option value="">{tr('全部严重度', 'All severities')}</option>
               <option value="info">info</option>
               <option value="nit">nit</option>
               <option value="concern">concern</option>
               <option value="blocker">blocker</option>
-              <option value="answer">回答</option>
+              <option value="answer">{tr('回答', 'answer')}</option>
             </select>
             <select
               className="advisor-select"
               value={filters.timeRange}
               onChange={(event) => setFilters({ ...filters, timeRange: event.target.value as AdvisorHistoryFilters['timeRange'] })}
-              aria-label="时间筛选"
+              aria-label={tr('时间筛选', 'Time filter')}
             >
-              <option value="all">全部时间</option>
-              <option value="24h">最近 24 小时</option>
-              <option value="7d">最近 7 天</option>
-              <option value="30d">最近 30 天</option>
+              <option value="all">{tr('全部时间', 'All time')}</option>
+              <option value="24h">{tr('最近 24 小时', 'Last 24 hours')}</option>
+              <option value="7d">{tr('最近 7 天', 'Last 7 days')}</option>
+              <option value="30d">{tr('最近 30 天', 'Last 30 days')}</option>
             </select>
             <div className="advisor-workspace-filter">
               <input
@@ -770,23 +757,23 @@ export function AdvisorPanel({ store, snapshot, onCollapse }: AdvisorPanelProps)
                 list="advisor-workspaces"
                 value={filters.workspace}
                 onChange={(event) => setFilters({ ...filters, workspace: event.target.value })}
-                placeholder="工作空间（可选）"
-                aria-label="工作空间筛选"
+                placeholder={tr('工作空间（可选）', 'Workspace (optional)')}
+                aria-label={tr('工作空间筛选', 'Workspace filter')}
               />
               <datalist id="advisor-workspaces">
                 {workspaceOptions.map((workspace) => <option key={workspace} value={workspace} />)}
               </datalist>
               <button type="button" className="advisor-button" onClick={() => void store.loadRecords(filters)}>
-                查询
+                {tr('查询', 'Search')}
               </button>
             </div>
           </div>
           {snapshot.recordsError !== null && (
-            <ErrorNotice text={`历史加载失败：${snapshot.recordsError}`} onRetry={() => void store.loadRecords(filters)} />
+            <ErrorNotice text={`${tr('历史加载失败：', 'Failed to load history: ')}${snapshot.recordsError}`} onRetry={() => void store.loadRecords(filters)} />
           )}
-          {snapshot.recordsLoading && snapshot.records.length === 0 && <LoadingBlock text="正在加载历史记录…" />}
+          {snapshot.recordsLoading && snapshot.records.length === 0 && <LoadingBlock text={tr('正在加载历史记录…', 'Loading review history…')} />}
           {!snapshot.recordsLoading && visibleRecords.length === 0 && snapshot.recordsError === null && (
-            <div className="advisor-empty">当前筛选下暂无评审记录。</div>
+            <div className="advisor-empty">{tr('当前筛选下暂无评审记录。', 'No review records match the current filters.')}</div>
           )}
           <div className="advisor-history-list">
             {visibleRecords.map((record, index) => (
@@ -805,7 +792,7 @@ export function AdvisorPanel({ store, snapshot, onCollapse }: AdvisorPanelProps)
               disabled={snapshot.recordsLoading}
               onClick={() => void store.loadRecords(snapshot.recordsFilters, true)}
             >
-              {snapshot.recordsLoading ? '加载中…' : '加载更多'}
+              {snapshot.recordsLoading ? tr('加载中…', 'Loading…') : tr('加载更多', 'Load more')}
             </button>
           )}
         </section>
@@ -830,21 +817,21 @@ function ReviewCard(props: {
   const severity = note === null ? null : SEVERITY_META[note.severity]
   const inProgress = terminal === null
   const identity = item.started === null && item.record !== null
-    ? `${item.record.sessionName ?? shortSession(item.record.sessionId)} · ${item.record.workspace ?? '工作空间未知'}`
+    ? `${item.record.sessionName ?? shortSession(item.record.sessionId)} · ${item.record.workspace ?? tr('工作空间未知', 'Unknown workspace')}`
     : null
 
   return (
     <article
       className={`advisor-review-card${inProgress ? ' advisor-review-card-running' : ''}${history ? ' advisor-review-card-history' : ''}`}
       tabIndex={0}
-      aria-label={`会话评审 ${item.reviewId}`}
+      aria-label={`${tr('会话评审', 'Session review')} ${item.reviewId}`}
     >
       <div className="advisor-review-meta">
         <time dateTime={new Date(ts).toISOString()} title={formatDateTime(ts)}>{history ? formatDateTime(ts) : formatClock(ts)}</time>
         {severity !== null && <span className={`advisor-severity ${severity.cls}`}>{severity.label}</span>}
         {terminal !== null && <span>{formatElapsed(terminal.elapsedMs)}</span>}
-        {terminal?.delivery === 'steer' && <span className="advisor-delivery">已送达 ✓</span>}
-        {terminal?.delivery === 'inject' && <span className="advisor-delivery">已注入 ✓</span>}
+        {terminal?.delivery === 'steer' && <span className="advisor-delivery">{tr('已送达 ✓', 'Delivered ✓')}</span>}
+        {terminal?.delivery === 'inject' && <span className="advisor-delivery">{tr('已注入 ✓', 'Injected ✓')}</span>}
         {terminal !== null && terminal.delivery === null && <span>{outcomeLabel(terminal.outcome)}</span>}
       </div>
 
@@ -852,7 +839,7 @@ function ReviewCard(props: {
 
       {(terminal?.instructions.length ?? 0) > 0 && (
         <div className="advisor-consumed-instructions">
-          <span className="advisor-instruction-tag">📋 执行指令 ×{terminal?.instructions.length}</span>
+          <span className="advisor-instruction-tag">📋 {tr('执行指令', 'Executed instructions')} ×{terminal?.instructions.length}</span>
           {terminal?.instructions.map((text, index) => (
             <span key={`${index}-${text}`} className="advisor-consumed-text" title={text}>{text}</span>
           ))}
@@ -869,20 +856,20 @@ function ReviewCard(props: {
           >
             {/* Q3 重构：上下文统计（历史条数 + 会话代数）+ 本轮增量条数 */}
             <span>
-              会话 #{item.started.input.epoch} · 上下文 {item.started.input.contextCount} 条
-              {item.started.input.mode === 'qa' ? ' · 问答' : ` · 本轮 ${item.started.input.messageCount} 条`}
+              {tr(`会话 #${item.started.input.epoch} · 上下文 ${item.started.input.contextCount} 条`, `Conversation #${item.started.input.epoch} · ${item.started.input.contextCount} context item${item.started.input.contextCount === 1 ? '' : 's'}`)}
+              {item.started.input.mode === 'qa' ? tr(' · 问答', ' · Q&A') : tr(` · 本轮 ${item.started.input.messageCount} 条`, ` · ${item.started.input.messageCount} this turn`)}
             </span>
-            <span aria-hidden="true">{inputOpen ? '收起 ▴' : '展开 ▾'}</span>
+            <span aria-hidden="true">{inputOpen ? tr('收起 ▴', 'Collapse ▴') : tr('展开 ▾', 'Expand ▾')}</span>
           </button>
           {inputOpen && <pre className="advisor-input-markdown">{item.started.input.markdown}</pre>}
         </div>
       ) : history ? (
-        <div className="advisor-input-unavailable">历史终态记录不包含输入快照</div>
+        <div className="advisor-input-unavailable">{tr('历史终态记录不包含输入快照', 'Completed history records do not include input snapshots')}</div>
       ) : null}
 
       {inProgress ? (
         <div className="advisor-reviewing" aria-live="polite">
-          <span>评审中…</span>
+          <span>{tr('评审中…', 'Reviewing…')}</span>
           <span className="advisor-skeleton-line" />
           <span className="advisor-skeleton-line advisor-skeleton-line-short" />
         </div>
@@ -890,7 +877,7 @@ function ReviewCard(props: {
         <div className="advisor-note">
           {/* 2026-08-12 用户反馈：说明"已抑制"含义（闸门拦截、未注入主会话） */}
           {terminal?.outcome === 'suppressed' && (
-            <div className="advisor-note-meta">已抑制：此条建议被闸门拦截（去重 / 空泛抑制 / 每轮一条），未注入主会话</div>
+            <div className="advisor-note-meta">{tr('已抑制：此条建议被闸门拦截（去重 / 空泛抑制 / 每轮一条），未注入主会话', 'Suppressed: this note was blocked by the gate (duplicate / vague-content suppression / one per turn) and was not injected into the main session')}</div>
           )}
           {note.text}
         </div>
@@ -901,7 +888,7 @@ function ReviewCard(props: {
       {terminal?.error !== null && terminal?.error !== undefined && (
         <div className="advisor-card-error">
           {terminal.error.code}：{terminal.error.message}
-          {terminal.error.retryable && <span>（可重试）</span>}
+          {terminal.error.retryable && <span>{tr('（可重试）', ' (retryable)')}</span>}
         </div>
       )}
     </article>
@@ -927,8 +914,8 @@ class ScopesErrorBoundary extends Component<{ children: ReactNode }, { failed: s
   override render(): ReactNode {
     if (this.state.failed !== null) {
       return (
-        <section className="advisor-scopes" aria-label="评审员约束">
-          <div className="advisor-card-error">约束区域渲染出错：{this.state.failed}（详见浏览器控制台）</div>
+        <section className="advisor-scopes" aria-label={tr('评审员约束', 'Reviewer constraints')}>
+          <div className="advisor-card-error">{tr('约束区域渲染出错：', 'Failed to render the constraints area: ')}{this.state.failed}{tr('（详见浏览器控制台）', ' (see the browser console for details)')}</div>
         </section>
       )
     }
@@ -960,10 +947,10 @@ function ScopesTab({ store, snapshot }: {
 
   if (draft === null) {
     return (
-      <section className="advisor-scopes" aria-label="评审员约束">
-        {snapshot.scopesLoading && <LoadingBlock text="正在加载约束…" />}
+      <section className="advisor-scopes" aria-label={tr('评审员约束', 'Reviewer constraints')}>
+        {snapshot.scopesLoading && <LoadingBlock text={tr('正在加载约束…', 'Loading constraints…')} />}
         {snapshot.scopesError !== null && (
-          <ErrorNotice text={`约束加载失败：${snapshot.scopesError}`} onRetry={() => void store.refreshScopes()} />
+          <ErrorNotice text={`${tr('约束加载失败：', 'Failed to load constraints: ')}${snapshot.scopesError}`} onRetry={() => void store.refreshScopes()} />
         )}
       </section>
     )
@@ -974,37 +961,37 @@ function ScopesTab({ store, snapshot }: {
   }
 
   return (
-    <section className="advisor-scopes" aria-label="评审员约束">
+    <section className="advisor-scopes" aria-label={tr('评审员约束', 'Reviewer constraints')}>
       {snapshot.scopesError !== null && (
-        <ErrorNotice text={`约束保存失败：${snapshot.scopesError}`} onRetry={() => void store.refreshScopes()} />
+        <ErrorNotice text={`${tr('约束保存失败：', 'Failed to save constraints: ')}${snapshot.scopesError}`} onRetry={() => void store.refreshScopes()} />
       )}
       <div className="advisor-scope-hint">
-        四层级约束拼接进评审员系统提示词（冲突时越局部越优先）；保存后立即生效。
+        {tr('四层级约束拼接进评审员系统提示词（冲突时越局部越优先）；保存后立即生效。', 'The four constraint levels are appended to the reviewer’s system prompt (more local levels take priority on conflict). Changes take effect immediately after saving.')}
       </div>
 
       {/* 第 4 层：本次评审会话约束（新建评审会话即清空） */}
       <ScopeField
-        label={`${LEVEL_LABEL.conversation}（随「新建评审会话」清空）`}
+        label={`${LEVEL_LABEL.conversation}${tr('（随「新建评审会话」清空）', ' (cleared by “New review conversation”)')}`}
         value={draft.conversation.text}
-        placeholder="只对本次评审会话生效…（可多行，多条指令一次写）"
+        placeholder={tr('只对本次评审会话生效…（可多行，多条指令一次写）', 'Applies to this review conversation only… (multiple lines allowed; write several instructions at once)')}
         saving={snapshot.scopesSaving}
         onSave={(text) => save('conversation', text)}
       />
 
       {/* 第 3 层：本会话约束（跨新建评审会话保留） */}
       <ScopeField
-        label={`${LEVEL_LABEL.session}（本会话一直有效）`}
+        label={`${LEVEL_LABEL.session}${tr('（本会话一直有效）', ' (stays in effect for this session)')}`}
         value={draft.session.text}
-        placeholder="只对本会话生效…"
+        placeholder={tr('只对本会话生效…', 'Applies to this session only…')}
         saving={snapshot.scopesSaving}
         onSave={(text) => save('session', text)}
       />
 
       {/* 第 2 层：本项目约束（本工作区所有会话共享） */}
       <ScopeField
-        label={`${LEVEL_LABEL.project}（工作区 ${draft.project.workspace ?? '未知'} 的所有会话共享）`}
+        label={`${LEVEL_LABEL.project}${tr(`（工作区 ${draft.project.workspace ?? '未知'} 的所有会话共享）`, ` (shared by every conversation in workspace ${draft.project.workspace ?? 'unknown'})`)}`}
         value={draft.project.text}
-        placeholder="对本项目所有会话生效…"
+        placeholder={tr('对本项目所有会话生效…', 'Applies to every conversation in this project…')}
         saving={snapshot.scopesSaving}
         onSave={(text) => save('project', text)}
       />
@@ -1012,9 +999,9 @@ function ScopesTab({ store, snapshot }: {
       {/* 第 0 层：全局约束（所有项目所有会话生效）——2026-08-12 用户拍板：
           系统提示词一般不改，全局约束词是日常层 */}
       <ScopeField
-        label={`${LEVEL_LABEL.global}（所有项目、所有会话都生效）`}
+        label={`${LEVEL_LABEL.global}${tr('（所有项目、所有会话都生效）', ' (applies to all projects and all conversations)')}`}
         value={draft.global.text}
-        placeholder="对所有项目所有会话生效…（如：评审意见一律用中文、不要重复已提过的建议）"
+        placeholder={tr('对所有项目所有会话生效…（如：评审意见一律用中文、不要重复已提过的建议）', 'Applies to all projects and all conversations… (e.g. avoid repeating suggestions already made)')}
         saving={snapshot.scopesSaving}
         onSave={(text) => save('global', text)}
       />
@@ -1057,7 +1044,7 @@ function ScopeField(props: {
         disabled={props.saving || (!dirty && value === props.value)}
         onClick={() => props.onSave(value)}
       >
-        {props.saving ? '保存中…' : '保存'}
+        {props.saving ? tr('保存中…', 'Saving…') : tr('保存', 'Save')}
       </button>
     </label>
   )
@@ -1089,7 +1076,7 @@ function SettingsDisclosure({ store, snapshot }: {
     const provider = draft.advisorProvider?.trim() ?? ''
     const model = draft.advisorModel?.trim() ?? ''
     if ((provider === '') !== (model === '')) {
-      setLocalError('provider 与 model 必须同时填写，或同时留空以继承会话模型。')
+      setLocalError(tr('provider 与 model 必须同时填写，或同时留空以继承会话模型。', 'provider and model must be filled in together, or both left empty to inherit the session model.'))
       return
     }
     // Q5：提示词与内置默认相同 → 存 ''（等价内置，未来升级默认提示词自动跟随）；
@@ -1110,14 +1097,14 @@ function SettingsDisclosure({ store, snapshot }: {
   return (
     /* 2026-08-12 用户反馈：设置默认直接显示（去掉 details 折叠箭头） */
     <div className="advisor-settings">
-      <div className="advisor-settings-title">会话评审设置</div>
+      <div className="advisor-settings-title">{tr('会话评审设置', 'Advisor settings')}</div>
       <div className="advisor-settings-body">
         {/* 总闸开关收敛到 DSH 设置 → Memory Evolve（此处
             曾与其重复）；面板设置只保留本模块的运行参数，不再重复总闸。 */}
-        <div className="advisor-muted">模块总闸（启用/停用）在 DSH「设置 → Memory Evolve → 配置」控制</div>
-        {snapshot.configLoading && draft === null && <LoadingBlock text="正在加载设置…" />}
+        <div className="advisor-muted">{tr('模块总闸（启用/停用）在 DSH「设置 → Memory Evolve → 配置」控制', 'The module master switch (enable/disable) is controlled in DSH “Settings → Memory Evolve → Config”')}</div>
+        {snapshot.configLoading && draft === null && <LoadingBlock text={tr('正在加载设置…', 'Loading settings…')} />}
         {snapshot.configError !== null && (
-          <ErrorNotice text={`设置加载失败：${snapshot.configError}`} onRetry={() => void store.refreshConfig()} />
+          <ErrorNotice text={`${tr('设置加载失败：', 'Failed to load settings: ')}${snapshot.configError}`} onRetry={() => void store.refreshConfig()} />
         )}
         {draft !== null && (
           <>
@@ -1128,44 +1115,44 @@ function SettingsDisclosure({ store, snapshot }: {
                   checked={draft.advisorPanelEnabled}
                   onChange={(event) => setDraft({ ...draft, advisorPanelEnabled: event.target.checked })}
                 />
-                <span>显示悬浮胶囊按钮</span>
+                <span>{tr('显示悬浮胶囊按钮', 'Show floating capsule button')}</span>
               </label>
               {/* Q1：info 级建议默认仅记录不注入（面板可见、会话流零打扰） */}
-              <label className="advisor-check-row" title="info 是最低等级建议：默认只记录不注入会话；开启后以注入（非打断）方式送达">
+              <label className="advisor-check-row" title={tr('info 是最低等级建议：默认只记录不注入会话；开启后以注入（非打断）方式送达', 'info is the lowest-severity note: by default it is recorded only and not injected into the session; when enabled it is delivered by injection (without interrupting)')}>
                 <input
                   type="checkbox"
                   checked={draft.advisorInfoInject}
                   onChange={(event) => setDraft({ ...draft, advisorInfoInject: event.target.checked })}
                 />
-                <span>info 级建议也注入会话</span>
+                <span>{tr('info 级建议也注入会话', 'Also inject info-level notes into the session')}</span>
               </label>
             </div>
             <div className="advisor-settings-grid">
               <label className="advisor-field">
-                <span>供应商（Provider）</span>
+                <span>{tr('供应商（Provider）', 'Provider')}</span>
                 <input
                   className="advisor-input"
                   value={draft.advisorProvider ?? ''}
                   onChange={(event) => setDraft({ ...draft, advisorProvider: event.target.value })}
-                  placeholder="留空则继承会话"
+                  placeholder={tr('留空则继承会话', 'Leave empty to inherit the session')}
                 />
               </label>
               <label className="advisor-field">
-                <span>模型（Model）</span>
+                <span>{tr('模型（Model）', 'Model')}</span>
                 <input
                   className="advisor-input"
                   value={draft.advisorModel ?? ''}
                   onChange={(event) => setDraft({ ...draft, advisorModel: event.target.value })}
-                  placeholder="留空则继承会话"
+                  placeholder={tr('留空则继承会话', 'Leave empty to inherit the session')}
                 />
               </label>
             </div>
             {/* Q5：提示词——空配置时回填显示内置默认全文，可编辑保存（=自定义），可一键恢复默认 */}
             <label className="advisor-field">
               <span>
-                评审系统提示词
+                {tr('评审系统提示词', 'Reviewer system prompt')}
                 <span className="advisor-prompt-mode">
-                  {draft.advisorSystemPrompt === '' ? '（使用内置默认提示词，编辑后保存即为自定义）' : '（自定义）'}
+                  {draft.advisorSystemPrompt === '' ? tr('（使用内置默认提示词，编辑后保存即为自定义）', ' (using the built-in default prompt; edit and save to customize)') : tr('（自定义）', ' (custom)')}
                 </span>
               </span>
               <textarea
@@ -1174,7 +1161,7 @@ function SettingsDisclosure({ store, snapshot }: {
                 maxLength={8_192}
                 value={draft.advisorSystemPrompt === '' ? (snapshot.config?.defaultSystemPrompt ?? '') : draft.advisorSystemPrompt}
                 onChange={(event) => setDraft({ ...draft, advisorSystemPrompt: event.target.value })}
-                placeholder="留空使用内置评审提示词"
+                placeholder={tr('留空使用内置评审提示词', 'Leave empty to use the built-in review prompt')}
               />
               <button
                 type="button"
@@ -1190,13 +1177,13 @@ function SettingsDisclosure({ store, snapshot }: {
                     await store.saveConfig({ advisorSystemPrompt: '' })
                   })()
                 }}
-                title="恢复为内置默认提示词（保存后立即生效，输入框显示最新内置默认）"
+                title={tr('恢复为内置默认提示词（保存后立即生效，输入框显示最新内置默认）', 'Restore the built-in default prompt (takes effect right after saving; the box then shows the latest built-in default)')}
               >
-                恢复默认提示词
+                {tr('恢复默认提示词', 'Restore default prompt')}
               </button>
             </label>
             <div className="advisor-settings-hint">
-              全局默认开关不会清除当前会话 override；会话级启停请使用上方状态条。
+              {tr('全局默认开关不会清除当前会话 override；会话级启停请使用上方状态条。', 'The global default switch does not clear the current session override; use the status strip above for the session-level switch.')}
             </div>
             {(localError ?? snapshot.configError) !== null && (
               <div className="advisor-inline-error">{localError ?? snapshot.configError}</div>
@@ -1207,7 +1194,7 @@ function SettingsDisclosure({ store, snapshot }: {
               disabled={snapshot.configSaving}
               onClick={() => void save()}
             >
-              {snapshot.configSaving ? '保存中…' : '保存设置'}
+              {snapshot.configSaving ? tr('保存中…', 'Saving…') : tr('保存设置', 'Save settings')}
             </button>
           </>
         )}
@@ -1220,7 +1207,7 @@ function ErrorNotice({ text, onRetry }: { text: string; onRetry: () => void }): 
   return (
     <div className="advisor-error" role="alert">
       <span>{text}</span>
-      <button type="button" className="advisor-link" onClick={onRetry}>重试</button>
+      <button type="button" className="advisor-link" onClick={onRetry}>{tr('重试', 'Retry')}</button>
     </div>
   )
 }

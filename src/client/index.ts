@@ -37,6 +37,7 @@ import { BookmarksView } from './BookmarksView.tsx'
 import { SyncView } from './SyncView.tsx'
 import { createBookmarkInjector } from './bookmark-injector.tsx'
 import { setDialogLabels } from './dialog.tsx'
+import { setActiveUiLocale } from './ui-locale.ts'
 import { registerCanvasTab } from './canvas-grok/index.ts'
 import { createSessionFilter } from './session-filter.ts'
 import { createWideBubble, createWideChat } from './wide-chat.ts'
@@ -1943,8 +1944,15 @@ export function apply(ctx: Context): void {
 
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'memory-evolve: dictionaries')
 
-  // 页面内确认框/提示框的按钮文案跟随语言（替代原生 confirm/alert，issue #88）。
-  setDialogLabels({ ok: t('dialog.ok'), cancel: t('dialog.cancel') })
+  // 手写双语面板与页面内对话框都跟随 DSH 的活动语言（issue #107）；
+  // 不能读 navigator.language（那是 Windows/浏览器语言），也不能只在启动时取一次。
+  const syncLocale = (): void => {
+    setActiveUiLocale(ctx.locale.getSnapshot().active)
+    // 页面内确认框/提示框的按钮文案跟随语言（替代原生 confirm/alert，issue #88）。
+    setDialogLabels({ ok: t('dialog.ok'), cancel: t('dialog.cancel') })
+  }
+  syncLocale()
+  ctx.effect(() => ctx.locale.subscribe(syncLocale), 'memory-evolve: ui locale')
 
   ctx.effect(() => {
     if (typeof document === 'undefined') return () => {}

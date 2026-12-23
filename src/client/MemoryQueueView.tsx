@@ -16,6 +16,7 @@
 import { useEffect, useState } from 'react'
 import type { Translate } from '@deepseek-ai/dsh-client-ui-slots'
 import { RUNTIME_CONFIG_CHANGED } from './todo-tab-lifecycle.js'
+import { isEnglishUi as isEn } from './ui-locale.ts'
 import {
   applyRemovedIndices,
   hydrateQueue,
@@ -183,9 +184,6 @@ function formatTime(iso: string): string {
 }
 
 /** The three feature panels (suggestions / skills / config). */
-/** English browser → English inline text. */
-const isEn = (): boolean => typeof navigator !== 'undefined' && navigator.language?.toLowerCase().startsWith('en')
-
 export function MemoryQueueView(props: MemoryQueueViewProps): JSX.Element {
   const { t, feature, onChanged } = props
   // 队列数据与编辑草稿来自模块级 store：本视图会因会话页 Tab 红点刷新而整体

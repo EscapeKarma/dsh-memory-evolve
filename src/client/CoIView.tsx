@@ -4,12 +4,14 @@
  * 统一调度 kimi/codex/grok/hermes 等 CLI 代理的 Web 面板：顶部六个子 Tab
  * （任务/会话/适配器/模板/统计/配置）。数据全部来自 host 的
  * /memory-evolve/api/coi 路由；样式在 coi-styles.css（coi- 前缀，
- * 由 index.ts 注入）。组件内部自带中英文案（默认中文），不接全局 locale。
+ * 由 index.ts 注入）。组件内部自带中英文案，跟随 DSH 当前界面语言
+ * （见 ui-locale.ts）。
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ConvViewProps } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { Translate } from '@deepseek-ai/dsh-client-ui-slots'
 import { alertDialog, confirmDialog } from './dialog'
+import { uiLang } from './ui-locale.ts'
 
 /* ------------------------------------------------------------------ */
 /* 类型（与 host API 响应形状一致）                                      */
@@ -476,12 +478,10 @@ const DICT = {
 
 type DictKey = keyof (typeof DICT)['zh']
 
-/** 当前语言：浏览器为英文时用 en，否则 zh（与 PromptView 同规则）。 */
-const LANG: keyof typeof DICT = (typeof navigator !== 'undefined' && navigator.language?.toLowerCase().startsWith('en')) ? 'en' : 'zh'
-
 /** 字典查询：当前语言 → en 兜底 → key 本身。 */
 function t(key: DictKey): string {
-  return DICT[LANG][key] ?? DICT.en[key] ?? key
+  const lang = uiLang()
+  return DICT[lang][key] ?? DICT.en[key] ?? key
 }
 
 /* ------------------------------------------------------------------ */
@@ -537,13 +537,13 @@ function fmtTime(ts: number | null | undefined): string {
 function fmtAgo(ts: number | null | undefined): string {
   if (ts === null || ts === undefined) return '—'
   const delta = Math.max(0, Date.now() - ts)
-  if (delta < 5000) return LANG === 'zh' ? '刚刚' : 'just now'
+  if (delta < 5000) return uiLang() === 'zh' ? '刚刚' : 'just now'
   const s = Math.floor(delta / 1000)
-  if (s < 60) return LANG === 'zh' ? `${s} 秒前` : `${s}s ago`
+  if (s < 60) return uiLang() === 'zh' ? `${s} 秒前` : `${s}s ago`
   const m = Math.floor(s / 60)
-  if (m < 60) return LANG === 'zh' ? `${m} 分钟前` : `${m}m ago`
+  if (m < 60) return uiLang() === 'zh' ? `${m} 分钟前` : `${m}m ago`
   const h = Math.floor(m / 60)
-  return LANG === 'zh' ? `${h} 小时前` : `${h}h ago`
+  return uiLang() === 'zh' ? `${h} 小时前` : `${h}h ago`
 }
 
 /** 毫秒 → '500ms' / '42s' / '3m 5s' / '1h 2m'。 */
@@ -565,12 +565,12 @@ function trunc(text: string, n = 40): string {
 
 /** 状态 → 图标/文案/样式类。 */
 const STATUS_META: Record<string, { icon: string; label: string; cls: string }> = {
-  queued: { icon: '⏳', label: LANG === 'zh' ? '排队中' : 'Queued', cls: 'coi-status-queued' },
-  running: { icon: '⏳', label: LANG === 'zh' ? '运行中' : 'Running', cls: 'coi-status-running' },
-  completed: { icon: '✅', label: LANG === 'zh' ? '已完成' : 'Completed', cls: 'coi-status-completed' },
-  failed: { icon: '❌', label: LANG === 'zh' ? '失败' : 'Failed', cls: 'coi-status-failed' },
-  killed: { icon: '🛑', label: LANG === 'zh' ? '已终止' : 'Killed', cls: 'coi-status-killed' },
-  interrupted: { icon: '⚠️', label: LANG === 'zh' ? '中断' : 'Interrupted', cls: 'coi-status-interrupted' },
+  queued: { icon: '⏳', get label() { return uiLang() === 'zh' ? '排队中' : 'Queued' }, cls: 'coi-status-queued' },
+  running: { icon: '⏳', get label() { return uiLang() === 'zh' ? '运行中' : 'Running' }, cls: 'coi-status-running' },
+  completed: { icon: '✅', get label() { return uiLang() === 'zh' ? '已完成' : 'Completed' }, cls: 'coi-status-completed' },
+  failed: { icon: '❌', get label() { return uiLang() === 'zh' ? '失败' : 'Failed' }, cls: 'coi-status-failed' },
+  killed: { icon: '🛑', get label() { return uiLang() === 'zh' ? '已终止' : 'Killed' }, cls: 'coi-status-killed' },
+  interrupted: { icon: '⚠️', get label() { return uiLang() === 'zh' ? '中断' : 'Interrupted' }, cls: 'coi-status-interrupted' },
 }
 
 function statusMeta(status: string): { icon: string; label: string; cls: string } {

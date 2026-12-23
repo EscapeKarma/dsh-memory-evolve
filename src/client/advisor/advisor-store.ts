@@ -6,6 +6,7 @@
  * 不自行保存第二份服务端状态，避免面板折叠/Tab 切换后出现数据分叉。
  */
 import { useEffect, useMemo, useSyncExternalStore } from 'react'
+import { tr } from './advisor-locale.ts'
 
 /** index.ts 将 DSH 的 connection/reset 桥接为这个浏览器事件。 */
 export const ADVISOR_CONNECTION_RESET_EVENT = 'dsh-memory-evolve:advisor-connection-reset'
@@ -14,10 +15,10 @@ const API = '/memory-evolve/api/advisor'
 
 /** 约束层级显示名（面板约束 Tab）。 */
 export const LEVEL_LABEL: Record<'global' | 'project' | 'session' | 'conversation', string> = {
-  conversation: '本次评审会话约束',
-  session: '本会话约束',
-  project: '本项目约束',
-  global: '全局约束',
+  get conversation() { return tr('本次评审会话约束', 'This review conversation') },
+  get session() { return tr('本会话约束', 'This session') },
+  get project() { return tr('本项目约束', 'This project') },
+  get global() { return tr('全局约束', 'Global') },
 }
 const POLL_MS = 1_000
 const LIVE_LIMIT = 100
@@ -285,7 +286,7 @@ function deleteJson<T>(path: string): Promise<T> {
 
 function errorText(error: unknown): string {
   const text = error instanceof Error ? error.message : String(error)
-  return text.trim() === '' ? '操作失败（无错误详情）' : text
+  return text.trim() === '' ? tr('操作失败（无错误详情）', 'Operation failed (no error details)') : text
 }
 
 function recordsPath(
@@ -371,7 +372,7 @@ export class AdvisorSessionStore {
   }
 
   private readonly handleConnectionReset = (): void => {
-    this.resetCursorAndLive('连接已恢复，正在重新同步 Advisor 事件…')
+    this.resetCursorAndLive(tr('连接已恢复，正在重新同步 Advisor 事件…', 'Connection restored; resyncing Advisor events…'))
   }
 
   private installBrowserResetListeners(): void {
@@ -475,7 +476,7 @@ export class AdvisorSessionStore {
     } catch (error) {
       if (generation !== this.generation) return false
       // 重建失败时仍让后续 live 事件进入，错误明确展示并允许用户重试。
-      this.patch({ reviews: [], eventsError: `实时游标已过期，历史重建失败：${errorText(error)}` })
+      this.patch({ reviews: [], eventsError: tr(`实时游标已过期，历史重建失败：${errorText(error)}`, `Live cursor expired; history rebuild failed: ${errorText(error)}`) })
       return false
     }
   }
@@ -596,7 +597,7 @@ export class AdvisorSessionStore {
         pending: data.pending,
         instructionMutating: false,
         // Q4：指令入队后立即触发问答评审（回答注入会话流），不再是"等待下一轮"
-        notice: { kind: 'ok', text: '指令已发送，Advisor 正在回答（回答会直接注入会话流）' },
+        notice: { kind: 'ok', text: tr('指令已发送，Advisor 正在回答（回答会直接注入会话流）', 'Instruction sent; Advisor is answering (the answer is injected directly into the session stream)') },
       })
     } catch (error) {
       this.patch({
@@ -616,7 +617,7 @@ export class AdvisorSessionStore {
       })
       this.patch({
         instructionMutating: false,
-        notice: { kind: 'ok', text: `已新建评审会话（#${data.epoch}）——可在第一条指令中告知评审员背景信息` },
+        notice: { kind: 'ok', text: tr(`已新建评审会话（#${data.epoch}）——可在第一条指令中告知评审员背景信息`, `New review conversation started (#${data.epoch}) — you can give the reviewer background information in your first instruction`) },
       })
       // 2026-08-13 用户反馈：新建评审会话后实时流应清空（旧评审活动属于
       // 上一评审会话，已落盘 records.jsonl 在「记录」Tab 可查）——重置
@@ -641,7 +642,7 @@ export class AdvisorSessionStore {
       await this.refreshInstructions()
       this.patch({
         instructionMutating: false,
-        notice: { kind: 'ok', text: `已清空 ${data.cleared} 条待消费指令` },
+        notice: { kind: 'ok', text: tr(`已清空 ${data.cleared} 条待消费指令`, `Cleared ${data.cleared} pending instruction${data.cleared === 1 ? '' : 's'}`) },
       })
     } catch (error) {
       this.patch({
@@ -663,7 +664,7 @@ export class AdvisorSessionStore {
       this.patch({
         status,
         statusLoading: false,
-        notice: { kind: 'ok', text: enabled ? '本会话 Advisor 已启用' : '本会话 Advisor 已停用' },
+        notice: { kind: 'ok', text: enabled ? tr('本会话 Advisor 已启用', 'Advisor enabled for this session') : tr('本会话 Advisor 已停用', 'Advisor disabled for this session') },
       })
     } catch (error) {
       this.patch({
@@ -691,7 +692,7 @@ export class AdvisorSessionStore {
       this.patch({
         config: data.config,
         configSaving: false,
-        notice: { kind: 'ok', text: 'Advisor 设置已保存并生效' },
+        notice: { kind: 'ok', text: tr('Advisor 设置已保存并生效', 'Advisor settings saved and applied') },
       })
       await this.refreshStatus()
     } catch (error) {
@@ -730,7 +731,7 @@ export class AdvisorSessionStore {
       this.patch({
         scopes: data.scopes,
         scopesSaving: false,
-        notice: { kind: 'ok', text: `${LEVEL_LABEL[level]}已保存，下次评审立即生效` },
+        notice: { kind: 'ok', text: tr(`${LEVEL_LABEL[level]}已保存，下次评审立即生效`, `${LEVEL_LABEL[level]} saved; it takes effect on the next review`) },
       })
     } catch (error) {
       this.patch({

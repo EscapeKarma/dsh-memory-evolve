@@ -1,5 +1,20 @@
 # Changelog
 
+## 2026-12-23 · v0.10.2
+
+### Fixed
+
+- **Plugin UI language now follows DSH (#107)**: the Advisor review panel, Prompt Library, COI dispatch, and the broadcast, memory-suggestion queue status/report times, todo date labels, memory-sync empty-value placeholder and in-page dialog buttons no longer read the Windows/browser language. They now read DSH's active locale (`ctx.locale`) and subscribe to language changes so switching takes effect immediately. Module-load language caches that left some panels in Chinese after switching to English are removed; DSH UI languages other than Chinese fall back to English, matching the plugin's two dictionaries. The Advisor panel body is now fully translated as well (title, status strip, Scopes/Live/History/Settings tabs, instruction and history areas, scopes and settings forms, confirmation dialog, notices and error messages); Prompt Library category names and built-in prompt content are data and stay unchanged.
+
+### Docs
+
+- **Updated the community-maintained status notice**: the original author @csyangwen publicly recognized this community-maintained branch and @EscapeKarma as its primary maintainer in [upstream #129](https://github.com/csyangwen/dsh-memory-evolve/issues/129), and added @EscapeKarma as a collaborator on the upstream repository. The Chinese and English READMEs, CONTRIBUTING and the npm package description now reflect this, while keeping clear that the original author retains ownership and that this is a community-maintained branch, not the original author's official release channel.
+- **Corrected and completed contributor credits**: fixed the PR #102 and #56 attributions to their actual merged GitHub accounts and added the contributors for #47, #48, #70, #79, #101 and #111.
+
+### Tests
+
+- Expanded `tests/client-locale.test.js`: it verifies the mapping from DSH's active locale to the plugin's Chinese/English dictionaries (including fallback to English and no runtime caching), checks that Advisor text switches immediately with the language, statically checks that no untranslated Chinese remains in the Advisor panel or its store, and confirms the client entry subscribes to locale changes, the affected components no longer read `navigator.language`, and the built bundle contains the new logic. Full test run: 1229 tests, 1228 passed, 0 failed, 1 skipped.
+
 ## 2026-12-23 · v0.10.1
 
 ### Docs

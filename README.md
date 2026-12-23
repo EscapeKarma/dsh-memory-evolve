@@ -12,7 +12,7 @@
 
 ## 这个仓库是什么
 
-原项目 [csyangwen/dsh-memory-evolve](https://github.com/csyangwen/dsh-memory-evolve)（1000+ star）最近一次发布是 2026-09-28 的 v26092802。本仓库是社区维护的 fork，由 [@EscapeKarma](https://github.com/EscapeKarma) 自 2026-11-24 起持续维护：**它不是原作者的官方仓库，截至本版尚未获得原作者的正式背书或仓库转交授权**。我们已公开向原作者请求交接后续维护或说明态度（[原仓库 #129](https://github.com/csyangwen/dsh-memory-evolve/issues/129)），如未来获得正式授权会在这里更新说明。原版权声明、原作者及上游贡献者的署名均保留。目前已完成：
+原项目 [csyangwen/dsh-memory-evolve](https://github.com/csyangwen/dsh-memory-evolve)（1000+ star）最近一次发布是 2026-09-28 的 v26092802。本仓库是社区维护的 fork，由 [@EscapeKarma](https://github.com/EscapeKarma) 自 2026-11-24 起持续维护。2026-12-23，原作者 [@csyangwen](https://github.com/csyangwen) 在[原仓库 #129](https://github.com/csyangwen/dsh-memory-evolve/issues/129) 公开回复：感谢社区坚持维护，认可本社区维护分支继续维护，并认可 @EscapeKarma 作为主要维护者；已将 @EscapeKarma 加为原仓库协作者。原仓库所有权仍归原作者，本仓库是社区维护分支，不是原作者的官方发布渠道。原版权声明、原作者及上游贡献者的署名均保留。目前已完成：
 
 | 版本 | 内容 |
 | --- | --- |
@@ -481,4 +481,4 @@ MIT。原项目版权 `Copyright (c) 2026 dsh-external`（见 [LICENSE](LICENSE)
 
 感谢原作者 [@csyangwen](https://github.com/csyangwen) 打下这个插件的基础，以及这些把修复做出来的社区贡献者：
 
-[@idealistichacker](https://github.com/idealistichacker)（#104 后台命令隐藏控制台）、[@wangyuanchuan2022](https://github.com/wangyuanchuan2022)（#77 spawn seed）、[@534056668](https://github.com/534056668)（#98 Session.events 兼容）、[@Kiva007](https://github.com/Kiva007)（#91 桌面端同源放行 + 超时）、[@qiyeren](https://github.com/qiyeren)（#100 加宽锚点）、[@NameLess](https://github.com/NameLess)（#102 附件名推断）、[@师忠港](https://github.com/shizhonggang)（#60 跨设备逐文件拷贝）、[@dsh-external](https://github.com/dsh-external)（#56 样式常驻）。
+[@idealistichacker](https://github.com/idealistichacker)（#104 后台命令隐藏控制台）、[@wangyuanchuan2022](https://github.com/wangyuanchuan2022)（#77 spawn seed、#79 条目分隔符写入期校验）、[@534056668](https://github.com/534056668)（#70 渐进式披露、#98 Session.events 兼容、#101 三级检索与相关性排序）、[@Kiva007](https://github.com/Kiva007)（#91 桌面端同源放行 + 超时）、[@qiyeren](https://github.com/qiyeren)（#100 加宽锚点）、[@Ricardowindoy](https://github.com/Ricardowindoy)（#102 附件名推断）、[@Equinox7379](https://github.com/Equinox7379)（#47 / #48 提示词与 COI 按会话隔离、重试保留内容）、[@shizhonggang](https://github.com/shizhonggang)（#60 跨设备逐文件拷贝）、[@Zhuang-A](https://github.com/Zhuang-A)（#56 样式常驻）、[@Yuis1](https://github.com/Yuis1)（#111 设置迁入 DSH 全局设置）。

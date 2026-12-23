@@ -20,6 +20,7 @@ import type { ConvViewProps } from '@deepseek-ai/dsh-client-ui-conversation/clie
 import type { Translate } from '@deepseek-ai/dsh-client-ui-slots'
 import { TabGuideView } from './TabGuideView.tsx'
 import { alertDialog, confirmDialog } from './dialog'
+import { isEnglishUi as isEn } from './ui-locale.ts'
 
 const API = '/memory-evolve/api/broadcast'
 const PAGE_SIZE = 20
@@ -198,9 +199,6 @@ function WsCoordSettings({ t }: { t: Translate }): JSX.Element {
     </div>
   )
 }
-
-/** English browser → English inline text. */
-const isEn = (): boolean => typeof navigator !== 'undefined' && navigator.language?.toLowerCase().startsWith('en')
 
 export function BroadcastView(props: ConvViewProps & { t: Translate }): JSX.Element {
   const { t, sessionId } = props

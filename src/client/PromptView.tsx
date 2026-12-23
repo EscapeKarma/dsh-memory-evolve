@@ -9,14 +9,15 @@
  *     「注入中」浮层可随时提前移除。
  *
  * 数据来自 host 的 /memory-evolve/api/prompts 路由；样式在
- * prompt-styles.css（pm- 前缀，由 index.ts 注入）。组件内部自带中英文案
- * （默认中文，与 CoIView 一致），不接全局 locale。
+ * prompt-styles.css（pm- 前缀，由 index.ts 注入）。组件内部自带中英文案，
+ * 跟随 DSH 当前界面语言（见 ui-locale.ts）。
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ConvViewProps } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { Translate } from '@deepseek-ai/dsh-client-ui-slots'
 import { TabGuideView } from './TabGuideView.tsx'
 import { alertDialog, confirmDialog } from './dialog'
+import { uiLang } from './ui-locale.ts'
 
 /** 提示词条目（与 host 端 PromptStore 一致）。 */
 interface Prompt {
@@ -317,9 +318,7 @@ type Lang = keyof typeof DICT
 
 /** 选择文案的语言（默认中文）。 */
 function pick(zhText: string, enText: string): string {
-  return (typeof navigator !== 'undefined' && navigator.language?.toLowerCase().startsWith('en'))
-    ? enText
-    : zhText
+  return uiLang() === 'en' ? enText : zhText
 }
 
 /** 统一错误文本。 */
@@ -419,7 +418,7 @@ function NumInput(props: {
  * 操作成功（保存/删除/注入/移除）后重新拉取列表，保持数据一致。
  */
 export function PromptView(props: ConvViewProps & PromptViewProps): JSX.Element {
-  const lang: Lang = (typeof navigator !== 'undefined' && navigator.language?.toLowerCase().startsWith('en')) ? 'en' : 'zh'
+  const lang: Lang = uiLang()
   const D = DICT[lang]
   const say = (key: keyof typeof DICT.zh): string => D[key]
 
