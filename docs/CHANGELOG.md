@@ -1,5 +1,15 @@
 # 更新日志（Changelog）
 
+## 2026-12-24 · v0.10.3
+
+### 修复
+
+- **补齐 memory-sync 路由的 HTTP 方法校验（#14，贡献者 @xian-yu-zhao）**：`setup` / `sync` / `off` / `project-enabled` / `track` / `resolve` 仅接受 POST，`conflicts` 仅接受 GET；此前这些路由只按路径匹配，带 JSON 请求体的 GET 也能进入写路由并触发同步操作。现在错误方法返回 404，不再触发 `syncOps`。
+
+### 测试
+
+- 新增 `tests/api-method-guard.test.js`（3 个用例）：错误方法（包括带 JSON 请求体的 GET 写路由、POST 查询冲突）返回 404 且不调用 `syncOps`，正常方法（POST 写路由、GET 查询冲突）返回 200 并调用对应处理器。全量测试 1232 例：1231 通过 / 0 失败 / 1 跳过。
+
 ## 2026-12-23 · v0.10.2
 
 ### 修复

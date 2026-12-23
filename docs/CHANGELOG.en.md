@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-24 · v0.10.3
+
+### Fixed
+
+- **HTTP method validation for all memory-sync routes (#14, contributed by @xian-yu-zhao)**: `setup` / `sync` / `off` / `project-enabled` / `track` / `resolve` now accept POST only, and `conflicts` accepts GET only. Previously these routes were matched by path alone, so a GET carrying a JSON request body could enter a write route and trigger synchronization work. Wrong methods now receive 404 and no longer invoke `syncOps`.
+
+### Tests
+
+- Added `tests/api-method-guard.test.js` (3 cases): wrong methods (a GET with a JSON body on write routes, and a POST to the conflict query) receive 404 without invoking `syncOps`, while the correct methods (POST on write routes, GET on the conflict query) return 200 and invoke the matching handler. Full test run: 1232 tests, 1231 passed, 0 failed, 1 skipped.
+
 ## 2026-12-23 · v0.10.2
 
 ### Fixed
