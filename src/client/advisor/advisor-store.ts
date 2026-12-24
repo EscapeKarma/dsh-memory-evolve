@@ -160,6 +160,8 @@ export interface AdvisorConfig {
   advisorSteerSeverities: AdvisorSeverity[]
   /** Q1：info 级是否注入（默认 false=仅记录不注入）。 */
   advisorInfoInject: boolean
+  /** #13：观察游标按会话持久化（默认 false，重启/agent 重建后从上次进度继续）。 */
+  advisorPersistCursor: boolean
   advisorMaxMessages: number
   advisorMaxQueued: number
   advisorCallTimeoutMs: number
