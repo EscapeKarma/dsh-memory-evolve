@@ -144,9 +144,9 @@ test('package.json：清单标题/描述非空（市场列表直接展示它们�
 })
 
 test('package.json：engines.dsh 限定最低可用 DSH 版本（市场准入要求）', () => {
-  // 本插件用到的 Cordis / 宿主 API 只在 0.2.2-rc.5 上验证过；范围写成
-  // ">=0.2.2-rc.5"（不用 ^，避免把未来的 0.3.x 挡在门外）。DSH 侧用
-  // semver.satisfies(..., { includePrerelease: true }) 比较，预发布可生效。
+  // 2026-12-24 目录维护者要求：插件注册了本地 HTTP 路由，engines.dsh 下限
+  // 必须 >=0.2.3（DSH 路由准入起点）；不用 ^，避免把未来版本挡在门外。
+  // DSH 侧用 semver.satisfies(..., { includePrerelease: true }) 比较，预发布可生效。
   assert.equal(typeof manifest.engines, 'object')
-  assert.equal(manifest.engines.dsh, '>=0.2.2-rc.5')
+  assert.equal(manifest.engines.dsh, '>=0.2.3')
 })

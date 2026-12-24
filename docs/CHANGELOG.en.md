@@ -1,5 +1,22 @@
 # Changelog
 
+## 2026-12-24 · v0.10.4
+
+### Fixed
+
+- **Advisor falsely reported "invalid sessionId or session does not exist" after a restart**: DSH 0.3.0-rc.5's `agents.get()` only returns live agents. Advisor APIs used only that lookup to validate sessions, so persisted sessions that had not been activated yet (no message sent since restart) returned 400 when status or constraints were read. The check now tries live agents first and falls back to `sessionPersistence.stat()` to recognize persisted sessions and cache their workspace (the synchronous status/scopes APIs are unchanged). Inactive sessions no longer show a red loading error; the status strip explains that the session model loads after sending a message, and the review gate recovers when the session becomes active. Unknown sessions still return `BAD_SESSION`.
+- **Unreadable error notices in dark mode**: in DSH 0.3.0-rc.5's theme, `error-secondary` is bright red in both themes while dark-mode `error-primary` is the same bright red; the previous red-on-red text had only 1:1 contrast in dark mode (about 1.37:1 in light mode). Advisor loading errors, status pills, card errors and notices, plus error banners in Prompt Library, COI dispatch and session broadcast, now use a light red tint (`color-mix` of the error color with `bg-layer-1`) with readable primary text across themes; the red border still marks errors.
+
+### Compatibility
+
+- **Raised the `engines.dsh` floor to `>=0.2.3`**: this plugin registers local HTTP routes, and the plugin directory maintainer requires the minimum DSH version to support route admission (`>=0.2.3`, awesome-dsh-plugin#25930). Verified on DSH 0.3.0-rc.5. DSH versions below 0.2.3 will refuse to install or upgrade this version; other users and projects are unaffected.
+
+### Tests
+
+- Added 2 cases to `tests/advisor-api.test.js`: a persisted but inactive session can read status/scopes/toggle and cache workspace, recovers when activated, and unknown sessions still return `BAD_SESSION`; live sessions do not touch the persistence service, and a throwing `stat` still behaves as an unknown session.
+- Added `tests/client-error-contrast.test.js` to lock in readable error-notice styling across Advisor, Prompt Library, COI dispatch and session broadcast.
+- Full test run: 1235 tests, 1234 passed, 0 failed, 1 skipped (about 206.8 s).
+
 ## 2026-12-24 · v0.10.3
 
 ### Fixed

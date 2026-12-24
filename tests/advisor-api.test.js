@@ -137,8 +137,8 @@ function stubLlm(replies = ['{"note":"建议补单测","severity":"concern"}']) 
   return llm
 }
 
-/** 构造插件上下文 stub（cordis 最小面）。 */
-function makeCtx() {
+/** 构造插件上下文 stub（cordis 最小面）。persistence 可注入 sessionPersistence stub。 */
+function makeCtx(persistence = null) {
   const listeners = {} // event → [fn]
   const agents = new Map()
   const llm = stubLlm()
@@ -146,6 +146,7 @@ function makeCtx() {
     get: (key) => {
       if (key === 'agents') return { get: (id) => agents.get(id) }
       if (key === 'llm') return llm
+      if (key === 'sessionPersistence') return persistence
       if (key === 'root') return undefined
       return undefined
     },
@@ -189,7 +190,8 @@ function makeCtx() {
 /** 装好 advisor 的测试台。 */
 function makeRig(overrides = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'dsh-advisor-api-'))
-  const { ctx, agents, llm, listeners } = makeCtx()
+  const persistence = overrides.persistence ?? null
+  const { ctx, agents, llm, listeners } = makeCtx(persistence)
   const config = {
     advisorEnabled: true,
     advisorDataDir: dir,
@@ -211,7 +213,7 @@ function makeRig(overrides = {}) {
     validatePatch: validateRuntimePatch,
   })
   const ctrl = installed.ctrl
-  return { ctx, agents, llm, listeners, ctrl, installed, dir, config }
+  return { ctx, agents, llm, listeners, ctrl, installed, dir, config, persistence }
 }
 
 
@@ -797,4 +799,96 @@ test('issue #49: 新宿主 Session 无 .events（0.1.2-alpha.4+）时 advisor �
   assert.doesNotThrow(() => {
     rig.listeners['session/event']?.forEach((fn) => fn(bare, { type: 'turn/end', seq: nextSeq(), data: { turn: 1 } }))
   }, '无 events 来源时不得抛错')
+})
+
+test('API：重启后未激活的持久化会话不报 BAD_SESSION，可读状态/约束并随激活恢复', async (t) => {
+  const calls = []
+  const persistence = {
+    async stat(id) {
+      calls.push(id)
+      return id === 'session-persisted'
+        ? { header: { version: 4, id, createdAt: '2026-12-24T00:00:00Z', cwd: '/proj/persisted' } }
+        : undefined
+    },
+  }
+  const rig = rigFor(t, { persistence })
+  // 模拟 DSH 0.3.0-rc.5 重启后：会话已持久化，但还没有活代理。
+  assert.equal(rig.agents.get('session-persisted'), undefined)
+  const { server, request } = await makeServer(rig.ctx)
+  t.after(() => server.close())
+
+  const st = await request('GET', '/memory-evolve/api/advisor/status?sessionId=session-persisted')
+  assert.equal(st.status, 200)
+  assert.equal(st.json.ok, true)
+  assert.equal(st.json.workspace, '/proj/persisted')
+  assert.equal(st.json.gateStatus, 'session-model-unavailable')
+  assert.equal(st.json.provider, null)
+  assert.equal(st.json.runtimeStatus, 'disabled')
+  assert.match(st.json.disabledReason, /尚未激活/)
+  // 持久化元数据缓存命中：重复读取状态不重复读会话文件。
+  const afterFirst = calls.filter((id) => id === 'session-persisted').length
+  await request('GET', '/memory-evolve/api/advisor/status?sessionId=session-persisted')
+  assert.equal(calls.filter((id) => id === 'session-persisted').length, afterFirst)
+
+  // 工作空间从持久化 header.cwd 读取，约束可读可写。
+  const sc = await request('GET', '/memory-evolve/api/advisor/scopes?sessionId=session-persisted')
+  assert.equal(sc.status, 200)
+  assert.equal(sc.json.scopes.project.workspace, '/proj/persisted')
+  const put = await request('PUT', '/memory-evolve/api/advisor/scopes', {
+    sessionId: 'session-persisted', level: 'project', text: '只报告会破坏兼容性的问题',
+  })
+  assert.equal(put.status, 200)
+  assert.equal(put.json.scopes.project.workspace, '/proj/persisted')
+  assert.equal(put.json.scopes.project.text, '只报告会破坏兼容性的问题')
+
+  // 其余读接口不再因会话未激活而 400。
+  const ev = await request('GET', '/memory-evolve/api/advisor/events?sessionId=session-persisted')
+  assert.equal(ev.status, 200)
+  const ins = await request('GET', '/memory-evolve/api/advisor/instructions?sessionId=session-persisted')
+  assert.equal(ins.status, 200)
+  // 不存在的会话仍是 BAD_SESSION（stat 返回 undefined）。
+  const missing = await request('GET', '/memory-evolve/api/advisor/status?sessionId=session-missing')
+  assert.equal(missing.status, 400)
+  assert.equal(missing.json.code, 'BAD_SESSION')
+
+  // 休眠状态允许先保存会话开关；会话被消息唤醒后门禁恢复并自动建立运行时。
+  const toggled = await request('POST', '/memory-evolve/api/advisor/toggle', { sessionId: 'session-persisted', enabled: true })
+  assert.equal(toggled.status, 200)
+  assert.equal(toggled.json.effectiveEnabled, true)
+  assert.equal(toggled.json.runtimeStatus, 'disabled')
+  const { agent } = stubAgent('session-persisted')
+  rig.agents.set('session-persisted', agent)
+  rig.listeners['agent/created']?.forEach((fn) => fn({ agent }))
+  const live = await request('GET', '/memory-evolve/api/advisor/status?sessionId=session-persisted')
+  assert.equal(live.status, 200)
+  assert.equal(live.json.gateStatus, 'ok')
+  assert.equal(live.json.routeSource, 'session')
+  assert.equal(live.json.provider, 'deepseek-official')
+  assert.notEqual(live.json.runtimeStatus, 'disabled')
+  // 活代理的工作空间优先于持久化缓存。
+  assert.equal(live.json.workspace, '/proj/session-persisted')
+})
+
+test('API：活会话不访问持久化服务；stat 抛错时未知会话仍返回 BAD_SESSION', async (t) => {
+  let statCalls = 0
+  const rig = rigFor(t, {
+    persistence: {
+      async stat(id) {
+        statCalls += 1
+        if (id === 'session-unknown') throw new Error('磁盘读取失败')
+        return undefined
+      },
+    },
+  })
+  setupSession(rig)
+  const { server, request } = await makeServer(rig.ctx)
+  t.after(() => server.close())
+  const live = await request('GET', '/memory-evolve/api/advisor/status?sessionId=session-1')
+  assert.equal(live.status, 200)
+  assert.equal(live.json.gateStatus, 'ok')
+  assert.equal(statCalls, 0)
+  const bad = await request('GET', '/memory-evolve/api/advisor/status?sessionId=session-unknown')
+  assert.equal(bad.status, 400)
+  assert.equal(bad.json.code, 'BAD_SESSION')
+  assert.equal(statCalls, 1)
 })

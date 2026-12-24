@@ -125,8 +125,8 @@
   flex-shrink: 0;
 }
 .pm-banner-error {
-  background: var(--dsw-alias-state-error-secondary);
-  color: var(--dsw-alias-state-error-primary);
+  background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 14%, var(--dsw-alias-bg-layer-1));
+  color: var(--dsw-alias-label-primary);
 }
 .pm-banner-close {
   margin-left: auto;

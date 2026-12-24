@@ -448,19 +448,19 @@
 }
 
 .bb-notice-error {
-  color: var(--dsw-static-red-900, #c53030);
-  background: color-mix(in srgb, var(--dsw-static-red-900, #c53030) 10%, transparent);
+  color: var(--dsw-alias-label-primary);
+  background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 10%, var(--dsw-alias-bg-layer-1));
   border: 1px solid var(--dsw-alias-state-error-secondary);
 }
 
 .bb-error {
   font-size: 12px;
   line-height: 1.5;
-  color: var(--dsw-static-red-900, #c53030);
+  color: var(--dsw-alias-label-primary);
   padding: 8px 12px;
   border-radius: 8px;
-  background: color-mix(in srgb, var(--dsw-static-red-900, #c53030) 8%, transparent);
-  border: 1px solid var(--dsw-alias-state-error-secondary, color-mix(in srgb, var(--dsw-static-red-900, #c53030) 35%, transparent));
+  background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 10%, var(--dsw-alias-bg-layer-1));
+  border: 1px solid var(--dsw-alias-state-error-secondary);
 }
 
 /* 设置子 Tab（工作区协调 ws-coord 子功能开关）：面板标题 + 说明 + 开关行
