@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **Optional persistence for Advisor observation cursors (`advisorPersistCursor`, off by default; #13)**: when enabled in Advisor panel Settings or via `PATCH /memory-evolve/api/advisor/config`, the per-session observation cursor is atomically written to `<memoryDir>/advisor/cursors/<safeId(sessionId)>.json`. After a process restart or agent rebuild, review resumes incrementally from the saved cursor instead of replaying history; re-enabling after `/advisor off` keeps the cursor (it is not re-seeded to the latest length). Missing, unreadable, corrupt, non-integer, or negative values fall back to uncached behavior. Cursors are only saved for `effectiveEnabled` sessions and never read or written while the switch is off; turning the switch off via hot update clears already-saved cursor files. Surface rewrites (`onRewrite`) clear the old cursor and re-pin it after full replay; `cursor > messages.length` still follows the existing full-replay path without clamping. `ctrl.removeSessionCursor` is exposed for cleaning up cursors when a session is truly deleted (ordinary `session/disposed` keeps them so page reloads do not lose progress).
+
+### Tests
+
+- Added `tests/advisor-persist-cursor.test.js` (11 cases): default-off and validation, corrupt/non-integer/negative fallback, path traversal guard, `effectiveEnabled` gating and post-restart incremental resume, off/on cursor retention, truncation replay, rewrite re-pinning, session-deletion cleanup, and hot-switch-off cleanup.
+
 ## 2026-12-24 · v0.10.3
 
 ### Fixed

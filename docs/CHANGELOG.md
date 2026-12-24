@@ -1,5 +1,15 @@
 # 更新日志（Changelog）
 
+## 未发布
+
+### 新增
+
+- **Advisor 观察游标可选持久化（`advisorPersistCursor`，默认关闭；#13）**：在 Advisor 面板「设置」或 `PATCH /memory-evolve/api/advisor/config` 开启后，按会话把观察游标原子写入 `<memoryDir>/advisor/cursors/<safeId(sessionId)>.json`。进程重启或 agent 重建后从上次游标位置继续评审增量，不再从头回放旧消息；`/advisor off` 或停用后重新开启保留游标（不回退到最新位置）。读取失败、损坏、非整数或负数游标一律按无缓存回退现有行为；只对 `effectiveEnabled` 的会话落盘；开关关闭时不读写游标文件，热更新关闭开关时清空已落盘游标。表面重写（`onRewrite`）时清除旧游标并在重放后重新钉位；`cursor > messages.length` 按现有 `pendingRebuild` 全量重放不钳位。提供 `ctrl.removeSessionCursor` 供会话彻底删除时清理游标文件（普通 `session/disposed` 不删除，避免页面刷新丢失进度）。
+
+### 测试
+
+- 新增 `tests/advisor-persist-cursor.test.js`（11 个用例）：默认关与校验、损坏/非整数/负数回退、路径防穿越、`effectiveEnabled` 门控与重启恢复增量、off/on 保留游标、截断重放、重写重新钉位、会话删除清理与开关热关闭清理。
+
 ## 2026-12-24 · v0.10.3
 
 ### 修复

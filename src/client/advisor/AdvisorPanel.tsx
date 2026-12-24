@@ -1056,7 +1056,7 @@ function SettingsDisclosure({ store, snapshot }: {
 }): JSX.Element {
   const [draft, setDraft] = useState<Pick<AdvisorConfig,
     'advisorProvider' | 'advisorModel' | 'advisorSystemPrompt' | 'advisorPanelEnabled'
-    | 'advisorInfoInject'
+    | 'advisorInfoInject' | 'advisorPersistCursor'
   > | null>(null)
   const [localError, setLocalError] = useState<string | null>(null)
 
@@ -1068,6 +1068,7 @@ function SettingsDisclosure({ store, snapshot }: {
       advisorSystemPrompt: snapshot.config.advisorSystemPrompt,
       advisorPanelEnabled: snapshot.config.advisorPanelEnabled,
       advisorInfoInject: snapshot.config.advisorInfoInject,
+      advisorPersistCursor: snapshot.config.advisorPersistCursor === true,
     })
   }, [snapshot.config])
 
@@ -1125,6 +1126,15 @@ function SettingsDisclosure({ store, snapshot }: {
                   onChange={(event) => setDraft({ ...draft, advisorInfoInject: event.target.checked })}
                 />
                 <span>{tr('info 级建议也注入会话', 'Also inject info-level notes into the session')}</span>
+              </label>
+              {/* #13：游标持久化（默认关闭，可选开启） */}
+              <label className="advisor-check-row" title={tr('开启后按会话把观察游标保存到磁盘，重启或重新开启本会话评审时从上次进度继续；关闭则每次开启只从当前消息往后评', 'When enabled, saves the per-session observation cursor to disk so restarts or re-enabling resume from the last position; when off, enabling always starts from the current message')}>
+                <input
+                  type="checkbox"
+                  checked={draft.advisorPersistCursor}
+                  onChange={(event) => setDraft({ ...draft, advisorPersistCursor: event.target.checked })}
+                />
+                <span>{tr('重启后保留评审进度（保存观察游标）', 'Keep review progress across restarts (persist cursor)')}</span>
               </label>
             </div>
             <div className="advisor-settings-grid">
