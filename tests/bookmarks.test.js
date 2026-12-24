@@ -26,6 +26,8 @@ import {
   resolveAnchorKey,
   BOOKMARK_LABEL_MAX,
   BOOKMARKS_PER_SESSION_MAX,
+  BOOKMARK_SOURCE_TITLE_MAX,
+  BOOKMARK_WORKSPACE_NAME_MAX,
 } from '../lib/bookmarks.js'
 import { resolveConfig, validateRuntimePatch, RUNTIME_KEYS } from '../lib/index.js'
 
@@ -234,6 +236,91 @@ test('BookmarkStore: 单会话上限', () => {
   }
 })
 
+test('BookmarkStore: listAll 跨会话全局倒序、旧记录缺 sessionId 补齐、不改写文件（#16）', () => {
+  const dir = tempDir()
+  try {
+    const path = join(dir, 'b.json')
+    const store = new BookmarkStore(path)
+    store.save({
+      version: 1,
+      sessions: {
+        s1: [
+          { id: 'bm_a', seq: 1, label: 'A', summary: '', turn: 1, createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z' },
+          { id: 'bm_b', seq: 2, label: 'B', summary: '', turn: 2, createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-03T00:00:00.000Z' },
+        ],
+        s2: [
+          { id: 'bm_c', seq: 3, label: 'C', summary: '', turn: 1, createdAt: '2026-01-02T00:00:00.000Z', updatedAt: '2026-01-02T00:00:00.000Z' },
+        ],
+      },
+    })
+    const before = readFileSync(path, 'utf8')
+    const all = store.listAll()
+    assert.deepEqual(all.map((b) => b.id), ['bm_b', 'bm_c', 'bm_a'])
+    // 极旧记录没有 sessionId：返回时用字典键补齐，但不写回磁盘（v1 文件保持原样）。
+    assert.equal(all.find((b) => b.id === 'bm_a').sessionId, 's1')
+    assert.equal(all.find((b) => b.id === 'bm_c').sessionId, 's2')
+    assert.equal(readFileSync(path, 'utf8'), before)
+    // 原会话隔离接口仍保留
+    assert.deepEqual(store.list('s1').map((b) => b.id).sort(), ['bm_a', 'bm_b'])
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('BookmarkStore: 来源快照字段归一化、超长截断、更新时保留旧值、旧客户端不传则不写（#16）', () => {
+  const dir = tempDir()
+  try {
+    const store = new BookmarkStore(join(dir, 'b.json'))
+    const first = store.upsert({
+      sessionId: 's',
+      seq: 1,
+      label: '第一轮',
+      sessionTitle: '  项目\n  Alpha  ',
+      workspaceName: '  工作区   A ',
+    })
+    assert.equal(first.created, true)
+    assert.equal(first.bookmark.sessionTitle, '项目 Alpha')
+    assert.equal(first.bookmark.workspaceName, '工作区 A')
+
+    // 不传快照的更新：保留原值（新客户端重命名时不会清空快照）
+    store.upsert({ sessionId: 's', seq: 1, label: '改名' })
+    let current = store.findBySeq('s', 1)
+    assert.equal(current.label, '改名')
+    assert.equal(current.sessionTitle, '项目 Alpha')
+    assert.equal(current.workspaceName, '工作区 A')
+
+    // 空白/非字符串视为未提供：保留旧值
+    store.upsert({ sessionId: 's', seq: 1, label: '再改', sessionTitle: '   ', workspaceName: null })
+    current = store.findBySeq('s', 1)
+    assert.equal(current.sessionTitle, '项目 Alpha')
+    assert.equal(current.workspaceName, '工作区 A')
+
+    // 提供新值：覆盖旧快照
+    store.upsert({ sessionId: 's', seq: 1, label: '再改2', sessionTitle: '新会话标题', workspaceName: '新工作区' })
+    current = store.findBySeq('s', 1)
+    assert.equal(current.sessionTitle, '新会话标题')
+    assert.equal(current.workspaceName, '新工作区')
+
+    // 超长截断到上限（含末尾省略号）
+    const longTitle = '标'.repeat(BOOKMARK_SOURCE_TITLE_MAX + 20)
+    const longWorkspace = '区'.repeat(BOOKMARK_WORKSPACE_NAME_MAX + 20)
+    const truncated = store.upsert({
+      sessionId: 's', seq: 2, label: '长文本', sessionTitle: longTitle, workspaceName: longWorkspace,
+    })
+    assert.equal(truncated.bookmark.sessionTitle.length, BOOKMARK_SOURCE_TITLE_MAX)
+    assert.ok(truncated.bookmark.sessionTitle.endsWith('…'))
+    assert.equal(truncated.bookmark.workspaceName.length, BOOKMARK_WORKSPACE_NAME_MAX)
+    assert.ok(truncated.bookmark.workspaceName.endsWith('…'))
+
+    // 旧客户端不传快照：新记录不出现这两个字段，保持旧形状
+    const oldShape = store.upsert({ sessionId: 's', seq: 3, label: '旧客户端' })
+    assert.equal('sessionTitle' in oldShape.bookmark, false)
+    assert.equal('workspaceName' in oldShape.bookmark, false)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
 // ---------------------------------------------------------------------------
 // installBookmarks HTTP
 // ---------------------------------------------------------------------------
@@ -282,11 +369,47 @@ test('installBookmarks: 状态探测 + CRUD 端点 + dispose', async () => {
       assert.equal(body.bookmarks[0].label, '里程碑')
     }
 
-    // GET 缺 sessionId → 400
+    // 跨会话全局列表：不带 sessionId 返回所有会话的书签（#16）
+    {
+      const { req, res } = fakeReqRes('POST', '/memory-evolve/api/bookmarks', {
+        sessionId: 'sess-b',
+        seq: 9,
+        label: '另一个会话',
+        summary: '全局列表应包含',
+        turn: 2,
+        sessionTitle: '  项目\nB 会话  ',
+        workspaceName: '工作区 B',
+      })
+      await handler(req, res)
+      assert.equal(res.status, 201)
+      const created = JSON.parse(res.body).bookmark
+      assert.equal(created.sessionTitle, '项目 B 会话')
+      assert.equal(created.workspaceName, '工作区 B')
+    }
+    // 带 sessionId 仍只返回该会话（旧行为兼容）
+    {
+      const { req, res } = fakeReqRes('GET', '/memory-evolve/api/bookmarks?sessionId=sess-a')
+      await handler(req, res)
+      assert.equal(res.status, 200)
+      assert.deepEqual(JSON.parse(res.body).bookmarks.map((b) => b.sessionId), ['sess-a'])
+    }
     {
       const { req, res } = fakeReqRes('GET', '/memory-evolve/api/bookmarks')
       await handler(req, res)
-      assert.equal(res.status, 400)
+      assert.equal(res.status, 200)
+      const list = JSON.parse(res.body).bookmarks
+      assert.equal(list.length, 2)
+      assert.deepEqual(new Set(list.map((b) => b.sessionId)), new Set(['sess-a', 'sess-b']))
+      const other = list.find((b) => b.sessionId === 'sess-b')
+      assert.equal(other.sessionTitle, '项目 B 会话')
+      assert.equal(other.workspaceName, '工作区 B')
+    }
+    // 空字符串等价于未传 → 仍是全局列表
+    {
+      const { req, res } = fakeReqRes('GET', '/memory-evolve/api/bookmarks?sessionId=')
+      await handler(req, res)
+      assert.equal(res.status, 200)
+      assert.equal(JSON.parse(res.body).bookmarks.length, 2)
     }
 
     // PATCH 改名
@@ -312,6 +435,9 @@ test('installBookmarks: 状态探测 + CRUD 端点 + dispose', async () => {
       assert.equal(res.status, 200)
       assert.equal(JSON.parse(res.body).ok, true)
       assert.equal(installed.store.list('sess-a').length, 0)
+      // 删除 sess-a 的不影响 sess-b，全局列表仍保留另一条
+      assert.equal(installed.store.listAll().length, 1)
+      assert.equal(installed.store.listAll()[0].sessionId, 'sess-b')
     }
 
     // 未知路径 404

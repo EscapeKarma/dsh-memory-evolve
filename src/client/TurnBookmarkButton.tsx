@@ -21,6 +21,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Translate } from '@deepseek-ai/dsh-client-ui-slots'
 import { alertDialog, confirmDialog, promptDialog } from './dialog'
+import type { BookmarkSourceSnapshot } from './bookmark-sources.ts'
 
 /** 单条书签（与宿主 API 对齐的最小字段）。 */
 interface BookmarkRow {
@@ -42,6 +43,8 @@ export interface TurnBookmarkButtonProps {
   summary: string
   /** 会话 id：字符串（槽位场景）或提供者函数（DOM 注入场景）。 */
   sessionId: string | (() => string)
+  /** 可选：创建时抓取当前会话标题/工作区名称快照（旧宿主无此服务时返回 null 字段）。 */
+  getSourceMeta?: () => BookmarkSourceSnapshot
   t: Translate
 }
 
@@ -122,10 +125,29 @@ export function TurnBookmarkButton(props: TurnBookmarkButtonProps): JSX.Element 
     setBusy(true)
     setMenuOpen(false)
     if (mode === 'create') {
+      // 来源快照是可选追加字段：#16 起新建的书签带标题/工作区；旧记录与旧宿主不受影响。
+      let sessionTitle: string | null = null
+      let workspaceName: string | null = null
+      try {
+        const meta = props.getSourceMeta?.()
+        if (meta) {
+          sessionTitle = meta.sessionTitle ?? null
+          workspaceName = meta.workspaceName ?? null
+        }
+      } catch { /* 快照获取失败不阻止打星 */ }
       void api<{ bookmark: BookmarkRow }>('', {
         method: 'POST',
         // anchorKey 为主锚点（宿主端反查 seq/turn）；seq 仅老格式携带。
-        body: JSON.stringify({ sessionId, anchorKey, seq, label, summary, turn }),
+        body: JSON.stringify({
+          sessionId,
+          anchorKey,
+          seq,
+          label,
+          summary,
+          turn,
+          sessionTitle: sessionTitle ?? undefined,
+          workspaceName: workspaceName ?? undefined,
+        }),
       })
         .then((data) => {
           setBookmark({

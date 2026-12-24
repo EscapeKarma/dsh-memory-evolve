@@ -38,6 +38,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import type { Translate } from '@deepseek-ai/dsh-client-ui-slots'
 import { TurnBookmarkButton } from './TurnBookmarkButton.tsx'
 import { alertDialog, confirmDialog } from './dialog'
+import type { BookmarkSourceSnapshot } from './bookmark-sources.ts'
 
 /** 注入的星标宿主容器 data 标记（保活重扫时跳过已注入的）。 */
 const HOST_ATTR = 'data-bm-star-host'
@@ -170,7 +171,11 @@ function extractSummary(node: HTMLElement, root: HTMLElement): string {
  */
 export function createBookmarkInjector(
   getSessionId: () => string,
-  deps: { t: Translate },
+  deps: {
+    t: Translate
+    /** 可选：按会话取创建时的来源标题/工作区快照。 */
+    getSourceMeta?: (sessionId: string) => BookmarkSourceSnapshot
+  },
 ): BookmarkInjector {
   let disposed = false
   let observer: MutationObserver | null = null
@@ -300,6 +305,7 @@ export function createBookmarkInjector(
         turn={parsed.kind === 'assistant-step' ? turnFromAnchorId(parsed.id) : null}
         summary={summary}
         sessionId={getSessionId}
+        getSourceMeta={deps.getSourceMeta === undefined ? undefined : () => deps.getSourceMeta!(getSessionId())}
         t={deps.t}
       />,
     )

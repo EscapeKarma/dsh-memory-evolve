@@ -305,3 +305,68 @@
   background: color-mix(in srgb, var(--dsw-static-blue-9, #3b82f6) 14%, transparent);
   color: var(--dsw-static-blue-11, #1d4ed8);
 }
+
+/* ---- 全局书签（#16）：来源会话 / 工作区 / 实时状态 ---- */
+.bm-item-source {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  line-height: 1.45;
+  min-width: 0;
+}
+
+.bm-item-source-title {
+  color: var(--dsw-alias-label-primary, inherit);
+  font-weight: 500;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bm-item-source-workspace {
+  color: var(--dsw-alias-label-tertiary, #8b8d98);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bm-item-source-workspace::before {
+  content: '·';
+  margin-right: 6px;
+  opacity: 0.7;
+}
+
+.bm-source-state {
+  flex-shrink: 0;
+  font-size: 10px;
+  line-height: 16px;
+  padding: 0 6px;
+  border-radius: 999px;
+  border: 1px solid var(--dsw-alias-border-subtle, rgba(128, 128, 128, 0.28));
+  color: var(--dsw-alias-label-secondary, #6b6f76);
+  white-space: nowrap;
+}
+
+.bm-source-state[data-state='archived'] {
+  color: var(--dsw-alias-state-warn-primary, #b45309);
+  border-color: currentColor;
+}
+
+.bm-source-state[data-state='missing'] {
+  color: var(--dsw-alias-state-error-primary, #e5484d);
+  border-color: currentColor;
+  font-weight: 600;
+}
+
+.bm-item-missing .bm-item-label {
+  color: var(--dsw-alias-label-secondary, #6b6f76);
+}
+
+.bm-item-archived {
+  border-style: dashed;
+}

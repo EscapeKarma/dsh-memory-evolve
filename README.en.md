@@ -238,7 +238,7 @@ Turn working methods into **prompts** (categorised, searchable, enable/disable-a
 
 ## Scenario 8: Sessions that get long, expensive and fuzzy (bookmarks + branches + usage ring)
 
-- **Bookmarks**: star any turn; the list shows name/turn/time/summary, searchable, and **clicking jumps back to that turn**;
+- **Bookmarks**: star any turn; the Bookmarks tab is one global collection across sessions and workspaces, showing source session, workspace and status, searchable by label/summary/session title/workspace, and **clicking jumps back to that turn in any session**; archived sessions ask before unarchiving and jumping, and bookmarks whose source session was deleted stay listed for rename/delete;
 - **Branch from any turn**: the official UI only branches from the last turn; this plugin takes over the entry point for **any middle turn**, still going through the official branch channel so it joins the official lineage;
 - **Context ring**: the input box shows live context usage — yellow at ≥30%, red at ≥40% — time to bookmark, branch, or start fresh.
 

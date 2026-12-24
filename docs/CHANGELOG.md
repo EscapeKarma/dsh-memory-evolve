@@ -1,14 +1,18 @@
 # 更新日志（Changelog）
 
-## 未发布
+## 2026-12-24 · v0.11.0
 
 ### 新增
 
+- **会话书签升级为跨会话、跨工作区的全局收藏（#16）**：现有「书签」Tab 改为展示同一份完整收藏——任意会话的「书签」页都列出全部来源会话、全部工作区的书签，显示标签、摘要、轮次/时间、来源会话标题、所属工作区和状态，可搜索标签、摘要、会话标题、工作区（与原始会话 ID）。来源标题和工作区从 DSH 官方的 `sessions` / `workspaces` 只读快照实时解析并自动跟随改名；不写回书签文件，旧 v1 `session-bookmarks.json` 无需迁移。新书签会附带可选的会话标题/工作区快照字段（旧客户端不传不写；更新时不传则保留旧值），来源会话被删除后用于兜底显示，书签保留并标「源会话不可用」，仍可改名或删除，同一会话 ID 恢复后自动重新关联。跨会话点击先切到来源会话再定位原轮次（支持「加载更早」补页，15 秒总时限与失败提示）；已存档会话仍显示并参与搜索，点击先弹确认，确认后调官方取消存档再跳转，取消则不改任何状态。改名/删除/分支均按书签自己的来源会话执行。后端 `GET /memory-evolve/api/bookmarks` 不带 `sessionId` 时返回全部书签（按 `updatedAt` 倒序），带 `sessionId` 保留旧的按会话过滤行为；`POST` 接受可选的 `sessionTitle` / `workspaceName`（归一化与长度上限 200 / 120；旧记录保持原形状）。
 - **Advisor 观察游标可选持久化（`advisorPersistCursor`，默认关闭；#13）**：在 Advisor 面板「设置」或 `PATCH /memory-evolve/api/advisor/config` 开启后，按会话把观察游标原子写入 `<memoryDir>/advisor/cursors/<safeId(sessionId)>.json`。进程重启或 agent 重建后从上次游标位置继续评审增量，不再从头回放旧消息；`/advisor off` 或停用后重新开启保留游标（不回退到最新位置）。读取失败、损坏、非整数或负数游标一律按无缓存回退现有行为；只对 `effectiveEnabled` 的会话落盘；开关关闭时不读写游标文件，热更新关闭开关时清空已落盘游标。表面重写（`onRewrite`）时清除旧游标并在重放后重新钉位；`cursor > messages.length` 按现有 `pendingRebuild` 全量重放不钳位。提供 `ctrl.removeSessionCursor` 供会话彻底删除时清理游标文件（普通 `session/disposed` 不删除，避免页面刷新丢失进度）。
 
 ### 测试
 
 - 新增 `tests/advisor-persist-cursor.test.js`（11 个用例）：默认关与校验、损坏/非整数/负数回退、路径防穿越、`effectiveEnabled` 门控与重启恢复增量、off/on 保留游标、截断重放、重写重新钉位、会话删除清理与开关热关闭清理。
+- `tests/bookmarks.test.js` 新增 `listAll` 跨会话全局列表 / 旧记录补齐 / 不改写文件、来源快照归一化截断与更新保留旧值等用例，并更新 HTTP 用例覆盖无 `sessionId` 全局读取（27 个用例）；新增 `tests/bookmark-sources.test.js`（8 个用例）覆盖官方快照读取、活跃/已存档/源会话不可用/未知、实时名称优先与快照兜底、搜索、短会话 ID 和服务异常降级。
+- 新增 `tests/client-bookmark-global.test.js`（5 个用例）：锁定全局读取、按来源会话改名/删除/分支、跨会话切换定位、归档确认后取消存档、删除后禁用跳转但保留改名/删除、来源快照接线、双语键与构建产物同步。
+- 全量测试 1261 例：1260 通过 / 0 失败 / 1 跳过（约 210.8 秒）。
 
 ## 2026-12-24 · v0.10.4
 
