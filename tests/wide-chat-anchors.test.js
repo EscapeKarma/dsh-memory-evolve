@@ -111,6 +111,26 @@ test('wideBubble anchors on the CSS-modules _userStack suffix', () => {
   )
 })
 
+test('wideBubble does not depend on --dsh-chat-content-width reset by DSH 0.4', () => {
+  // DSH 0.4 的 ChatView 在 .column > * 把 --dsh-chat-content-width 重置为
+  // initial；旧规则 var(..., 748px) 会退回 748px 兜底，气泡永远约 688px。
+  // 新规则直接按实际消息列取 92%，不读这个会被重置的变量。
+  const rules = rulesFor(UI, (s) => s.includes('data-dsh-ui-wide-bubble'))
+  assert.ok(rules.length > 0, 'wideBubble rule must exist')
+  for (const rule of rules) {
+    assert.equal(
+      /--dsh-chat-content-width/u.test(rule.body),
+      false,
+      'wideBubble must not read --dsh-chat-content-width — DSH 0.4 resets it to initial under .column > *',
+    )
+    assert.match(
+      rule.body,
+      /max-width\s*:\s*92%\s*;/u,
+      'wideBubble must cap at 92% of the actual message column, which keeps working when content-width is reset',
+    )
+  }
+})
+
 // ── 手机端（mobile.css 第 10 节）────────────────────────────────────────
 
 test('mobile full-width rules use the same corrected anchors', () => {

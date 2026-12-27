@@ -1,5 +1,30 @@
 # Changelog
 
+## 2026-12-27 · v0.11.1
+
+### Fixed
+
+- **Wide-bubble no longer followed a widened chat column on DSH 0.4.0**: DSH 0.4's ChatView resets `--dsh-chat-content-width` to `initial` on `.column > *` and sizes the column adaptively; the old `min(calc(var(--dsh-chat-content-width, 748px) * 0.92), 92%)` rule therefore fell back to 748px at the bubble and capped it. The rule now uses `max-width: 92%` against the bubble's message column (short messages still shrink to content). In an isolated DSH 0.4.0-rc.1 preview, the same long message measured 712px with wide-bubble on versus 543px off (the plugin's own wide-chat still widens the column: 728px → 774px).
+- **"Active only" hid sidebar search results**: DSH 0.4 changed search results from `<button>` to the same `div[role="treeitem"][aria-selected]` rows used by ordinary sessions, so the old CSS filter also hid idle/archived results that have no `data-state`. The rule now only matches ordinary session rows (`data-row-key` starting with `session:`) and leaves search-tree results visible; on older DSH versions without `data-row-key`, a fallback explicitly excludes the search tree.
+- **Running badges could attach to the wrong same-name workspace**: DSH 0.4 permits duplicate workspace titles, and the old title-prefix match could place "N running" on the other group. Group rows are now matched by `data-row-key="workspace:<workspaceId>"` (the ungrouped bucket has an empty id); older rows without that attribute keep the longest-title-prefix fallback.
+
+### Added
+
+- **Plugin page title shows only `dsh-memory-evolve`**: added `meta.title` in `locale/en.json` and `locale/zh.json`, plus `./locale/*.json` and `./icon` exports. The built-in Plugin Manager detail page, installed entry and "Included components" row now show `dsh-memory-evolve` without the `@escapekarma49/` scope; the npm package name, install/update commands and existing data are unchanged, and the bottom "Package name" field still truthfully shows `@escapekarma49/dsh-memory-evolve`. The marketplace catalog entry name is separate catalog data and is not changed here.
+- **New icon, "Growth Rings"**: `assets/icon.svg` (36×36, transparent, no frame or background tile, self-contained SVG) is wired into the DSH 0.4 plugin page through `package.json` `icon`; the `assets/icon-256.png` referenced by the marketplace catalog is replaced with the same design as a 256×256 transparent PNG. Both files are included in the publish whitelist.
+- **Declare the plugin data directory (#130, suggested by @xiajiajun516)**: `package.json` now carries `dsh.dataDirsVersion: 3` and `dsh.dataDirs`: the default directory is `$DSH_HOME/memories` (`root: "dshHome"`, `path: "memories"`, `role: "config"`), custom `memoryDir` is read through `resolve.fromSetting: "memoryDir"` with paths outside the home directory allowed, and the rebuildable `search-docs-index.json` and `*.tmp*` are excluded. This only describes data locations for backup/migration tools; runtime storage and data formats are unchanged. `npx dsh-data-dirs@latest validate package.json` reports 1 valid area (wire v3).
+
+### Compatibility
+
+- Verified the plugin page title/icon/version in both themes and the UI fixes above in an isolated preview with DSH 0.4.0-rc.1 and this plugin 0.11.1. `engines.dsh` remains `>=0.2.3`, and CSS/DOM anchors keep fallbacks for older DSH versions.
+
+### Tests
+
+- Added `tests/dsh-0.4-ui-compat.test.js` (4 cases): the filter only targets ordinary session rows, same-name running badges match by workspace id, the ungrouped bucket's empty id, and the legacy title-prefix fallback.
+- `tests/wide-chat-anchors.test.js` gained 1 case: wide-bubble no longer depends on `--dsh-chat-content-width`, which DSH 0.4 resets.
+- Added `tests/package-metadata.test.js` (4 cases): English/Chinese locale titles and export resolution, SVG icon rules and the 256 KiB limit, the marketplace 256×256 RGBA transparent PNG, and the key fields and exclusions of the #130 data-directory declaration.
+- Full test run: 1270 tests, 1269 passed, 0 failed, 1 skipped (about 227.5 s); `dsh-data-dirs validate` exited 0.
+
 ## 2026-12-24 · v0.11.0
 
 ### Added

@@ -10,10 +10,16 @@
  * 过滤规则作用域挂在 <html data-dsh-ui-filter="on">（session-filter.ts
  * 控制，localStorage 记忆偏好，默认开启）。
  *
- * 选择器依据（调研文档 docs-local/DSH-UI设置模块-调研-20260809.md）：
- * - 会话行 = div[role="treeitem"][aria-selected]（工作区分组行有
- *   aria-expanded 无 aria-selected；搜索结果行是 <button>——div 天然排除，
- *   搜索模式下筛选不生效）；
+ * 选择器依据：
+ * - DSH 0.4+：普通会话行是 div[role="treeitem"][aria-selected]，并带稳定
+ *   属性 data-row-key="session:<id>"；搜索结果行也改成同样的 div[role=
+ *   "treeitem"][aria-selected]（SearchResultItem.tsx），但没有 data-row-key，
+ *   且挂在搜索树（类名后缀 _searchTree）里。若继续按“所有树里的 div 行”
+ *   过滤，空闲/已归档的搜索结果会被误隐藏，所以新版只认 data-row-key 为
+ *   session: 前缀的普通会话行。
+ * - 旧版 DSH（<0.4）：会话行没有 data-row-key；搜索结果行是 <button>，
+ *   本来就不会被 div 选择器命中。保留一条旧版兜底规则，并显式排除搜索树。
+ * - 工作区分组行有 aria-expanded 无 aria-selected，天然不被命中。
  * - 纯 idle 会话行没有任何 data-state 状态点；活跃（ongoing/warning/error）
  *   与 completed（done）都有状态点 → 只隐藏完全无状态点的行；
  * - :has() 需 Chrome 105+（2022-08 起，现代浏览器无问题）。
@@ -21,7 +27,8 @@
  * React 重渲染后选择器实时生效：会话从 idle 变 running 时状态点出现、
  * 行自动恢复显示，无需 JS 轮询会话状态。
  */
-html[data-dsh-ui-filter="on"] [role="tree"] div[role="treeitem"][aria-selected]:not(:has([data-state])) {
+html[data-dsh-ui-filter="on"] [role="tree"] div[role="treeitem"][aria-selected][data-row-key^="session:"]:not(:has([data-state])),
+html[data-dsh-ui-filter="on"] [role="tree"]:not([class*="_searchTree"]) div[role="treeitem"][aria-selected]:not([data-row-key]):not(:has([data-state])) {
   display: none;
 }
 
@@ -68,17 +75,24 @@ html[data-dsh-ui-wide-chat="on"] [data-conversation-content] {
  *   userRow 上的属性；0.2.x 已移除（全页 querySelectorAll 计数 0，源码 grep
  *   MessageItem 也 0 命中），现在 userRow 只挂 [data-pending-steering] 与
  *   [data-submission-echo]——后者是提交中才有的瞬时状态，不能当稳定锚点。
- * - 新版真正的宽度上限在 CSS Modules 类上（MessageItem.module.css）：
+ * - DSH 0.2.x–0.3.x 的宽度上限在 CSS Modules 类上（MessageItem.module.css）：
  *     .LOmM4q_userStack {
  *       max-width: min(calc(var(--dsh-chat-content-width, 748px) * .702), 82%);
  *     }
  *   → `[class*="_userStack"]`：hash 前缀随构建变化、`_userStack` 后缀稳定，
  *   且整个 @deepseek-ai/* 包里该后缀只在定义处与映射表各出现一次，无误伤。
  *
+ * - DSH 0.4 起气泡上限改由 --dsh-chat-bubble-max-width 发布，且 ChatView
+ *   的 .column > * 会把 --dsh-chat-content-width 重置为 initial：旧写法
+ *   var(--dsh-chat-content-width, 748px) 在气泡上会取到 initial、退回
+ *   748px 兜底（×0.92 ≈ 688px），宽屏下气泡不再跟随内容加宽。这里改为直接
+ *   按气泡所在消息列取 92%（max-width 只设上限，短消息仍按内容收缩），
+ *   不依赖会被新版重置的变量；新版与旧版口径一致。
+ *
  * 外层补 [data-conversation-content] 限定作用域，避免影响对话区之外的
  * 同名类（理论上没有，但收窄范围零成本）。 */
 html[data-dsh-ui-wide-bubble="on"] [data-conversation-content] [class*="_userStack"] {
-  max-width: min(calc(var(--dsh-chat-content-width, 748px) * 0.92), 92%);
+  max-width: 92%;
 }
 
 /* ── 会话列表顶部筛选条（session-filter.ts 注入的 DOM）────────── */

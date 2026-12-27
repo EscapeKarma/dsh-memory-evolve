@@ -4,15 +4,18 @@
  * 纯客户端 DOM 增强（不改 DSH 框架源码）。原理（调研文档
  * docs-local/DSH-UI设置模块-调研-20260809.md）：
  *
- * - 会话行 DOM：`div[role="treeitem"][aria-selected]`——工作区分组行有
- *   `aria-expanded` 无 `aria-selected`，搜索结果行是 `<button>`（天然排除
- *   `div` 选择器，搜索模式下筛选不生效）；
+ * - 会话行 DOM（DSH 0.4+）：`div[role="treeitem"][aria-selected]` 且带
+ *   `data-row-key="session:<id>"`；搜索结果行也改成了同样的 div 行
+ *   （SearchResultItem.tsx），但没有 data-row-key、挂在搜索树里——CSS
+ *   规则只命中带 session: row key 的普通会话行，不再误伤搜索结果。旧版
+ *   DSH 的会话行没有 data-row-key、搜索结果行是 `<button>`，保留旧版兜底。
+ *   工作区分组行有 `aria-expanded` 无 `aria-selected`，天然不被命中；
  * - 状态标记：StateDot 渲染稳定属性 `data-state`（ongoing=正在生成 /
  *   warning=等审批等回答 / error=出错 / done=已完成未查看）；**纯 idle 的
  *   会话行没有任何状态点**（Rows.tsx：done 且未 completed 时不渲染）；
  * - 过滤规则是纯 CSS（挂 `html[data-dsh-ui-filter="on"]`），React 状态变化
  *   重渲染后选择器实时生效，**无需 JS 轮询会话状态**：
- *   `html[data-dsh-ui-filter="on"] [role="tree"] div[role="treeitem"][aria-selected]:not(:has([data-state])) { display: none }`
+ *   `html[data-dsh-ui-filter="on"] [role="tree"] div[role="treeitem"][aria-selected][data-row-key^="session:"]:not(:has([data-state])) { display: none }`
  *   （:has() 需 Chrome 105+，2022-08 起现代浏览器无问题）
  *
  * 本文件负责 JS 侧的事：
@@ -52,6 +55,35 @@ export type FilterMode = 'on' | 'off'
 export interface RunningSnapshot {
   total: number
   groups: Array<{ title: string | null; workspaceId: string | null; running: number }>
+}
+
+/**
+ * 把折叠的工作区行匹配到运行快照里的分组。
+ *
+ * - DSH 0.4+：行带 data-row-key="workspace:<workspaceId>"（未分组桶为
+ *   "workspace:"），按 id 精确匹配——0.4 允许同名工作区，标题不再唯一。
+ * - 旧版：行没有 data-row-key，退回标题前缀最长命中（未分组用本地化
+ *   ungroupedLabel）。找不到返回 null。
+ */
+export function matchRunningGroup(
+  row: { rowKey: string | null; text: string },
+  groups: RunningSnapshot['groups'],
+  ungroupedLabel: string,
+): RunningSnapshot['groups'][number] | null {
+  if (row.rowKey !== null && row.rowKey.startsWith('workspace:')) {
+    const groupKey = row.rowKey.slice('workspace:'.length)
+    return groups.find((group) => (group.workspaceId ?? '') === groupKey) ?? null
+  }
+  let matched: RunningSnapshot['groups'][number] | null = null
+  let bestLen = -1
+  for (const group of groups) {
+    const prefix = group.title ?? ungroupedLabel
+    if (prefix !== '' && row.text.startsWith(prefix) && prefix.length > bestLen) {
+      matched = group
+      bestLen = prefix.length
+    }
+  }
+  return matched
 }
 
 /** 已翻译文案（由调用方经 t() 取得，zh/en 跟随界面语言）。 */
@@ -146,9 +178,11 @@ export function createSessionFilter(texts: SessionFilterTexts): {
 
   /**
    * 折叠工作区行的运行徽标维护（数据 = snapshot.groups）：
-   * - 行匹配：工作区行文本以其标题开头（workspace title 全局唯一，行文本
-   *   = 标题 + 会话数，取最长匹配防前缀串味）；未分组行以 ungroupedLabel
-   *   开头匹配（title=null 的组）；
+   * - 行匹配（DSH 0.4+）：工作区行带 data-row-key="workspace:<id>"
+   *   （未分组桶为 "workspace:"），直接按 workspaceId 匹配 snapshot.groups
+   *   ——0.4 起允许同名工作区，按标题匹配会把徽标挂到另一个同名组上。
+   *   旧版行没有 data-row-key，退回标题前缀匹配（取最长命中防前缀串味）；
+   *   未分组行以 ungroupedLabel 开头匹配（title=null 的组）；
    * - 折叠行（aria-expanded="false"）且该组 running>0 → 注入/更新
    *   「● N 运行中」徽标；否则移除已注入徽标（展开行不注入——会话行
    *   可见，无需冗余提示）。
@@ -159,17 +193,11 @@ export function createSessionFilter(texts: SessionFilterTexts): {
     const rows = document.querySelectorAll<HTMLElement>('div[role="treeitem"][aria-expanded]')
     for (const row of rows) {
       const collapsed = row.getAttribute('aria-expanded') === 'false'
-      // 行文本匹配组（最长 title 命中，防 "a" 误配 "ab" 行）。
-      const text = row.textContent ?? ''
-      let matched: RunningSnapshot['groups'][number] | null = null
-      let bestLen = -1
-      for (const group of snapshot.groups) {
-        const prefix = group.title ?? texts.ungroupedLabel
-        if (prefix !== '' && text.startsWith(prefix) && prefix.length > bestLen) {
-          matched = group
-          bestLen = prefix.length
-        }
-      }
+      const matched = matchRunningGroup(
+        { rowKey: row.getAttribute('data-row-key'), text: row.textContent ?? '' },
+        snapshot.groups,
+        texts.ungroupedLabel,
+      )
       const need = collapsed && matched !== null && matched.running > 0
       const badge = row.querySelector<HTMLElement>('.dsh-ui-ws-run-badge')
       if (need) {

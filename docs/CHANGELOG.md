@@ -1,5 +1,30 @@
 # 更新日志（Changelog）
 
+## 2026-12-27 · v0.11.1
+
+### 修复
+
+- **DSH 0.4.0 下「气泡加宽」不再跟随对话区变宽**：DSH 0.4 的 ChatView 在 `.column > *` 上把 `--dsh-chat-content-width` 重置为 `initial`，并把对话列宽度改为自适应布局；旧规则里的 `min(calc(var(--dsh-chat-content-width, 748px) * 0.92), 92%)` 因此在气泡处取到 748px 兜底，宽屏下气泡被上限卡住。现在改为 `max-width: 92%`，直接按气泡所在消息列取上限（短消息仍按内容收缩）；在 DSH 0.4.0-rc.1 隔离预览里，同一条长消息在开启「气泡加宽」时为 712px、关闭时为 543px（插件自身的「对话区加宽」仍生效：728px → 774px）。
+- **「仅显示进行中」误隐藏侧栏搜索结果**：DSH 0.4 把搜索结果行从 `<button>` 改成了和其它会话行同样的 `div[role="treeitem"][aria-selected]`，旧 CSS 筛选把这些没有 `data-state` 的空闲/已归档搜索结果也隐藏了。现在规则只命中普通会话行（`data-row-key` 以 `session:` 开头），不再命中搜索树里的结果；旧版 DSH 没有 `data-row-key`，保留一条排除搜索树的回退规则。
+- **同名工作区的运行徽标可能串组**：DSH 0.4 允许两个工作区重名，运行徽标原按行标题前缀匹配，同名时可能把「N 运行中」挂到另一个组。现在优先按 `data-row-key="workspace:<workspaceId>"` 精确匹配（未分组为空 id）；旧版行没有该属性时仍回退标题最长前缀匹配。
+
+### 新增
+
+- **插件页标题只显示 `dsh-memory-evolve`**：新增 `locale/en.json`、`locale/zh.json` 的 `meta.title`，并声明 `./locale/*.json` 与 `./icon` 导出。内核 Plugin Manager 的详情页、已安装条目和「包含的组件」行均显示 `dsh-memory-evolve`，不再带 `@escapekarma49/` 作用域；npm 包名、安装/升级命令与已有数据都不变，设置页底部「包名」仍如实显示 `@escapekarma49/dsh-memory-evolve`。市场目录中的条目名属于独立目录数据，不在本次改动内。
+- **新图标「年轮新芽」**：`assets/icon.svg`（36×36、透明底、无外框或底色块、自包含 SVG）通过 `package.json` 的 `icon` 字段接入 DSH 0.4 插件页；市场目录引用的 `assets/icon-256.png` 同步替换为同一设计的 256×256 透明 PNG。两个文件都加入发布白名单。
+- **声明插件数据目录（#130，建议来自 @xiajiajun516）**：`package.json` 增加 `dsh.dataDirsVersion: 3` 与 `dsh.dataDirs`：默认目录为 `$DSH_HOME/memories`（`root: "dshHome"`、`path: "memories"`、`role: "config"`），通过 `resolve.fromSetting: "memoryDir"` 读取自定义 `memoryDir`，并允许主目录之外的路径；排除可重建缓存 `search-docs-index.json` 与 `*.tmp*`。这只是供备份/迁移工具读取的数据位置声明，不改变运行时存储逻辑或数据格式；已用 `npx dsh-data-dirs@latest validate package.json` 校验通过（1 valid area, wire v3）。
+
+### 兼容性
+
+- 在 DSH 0.4.0-rc.1 + 本插件 0.11.1 的隔离预览中验证了插件页标题/图标/版本（深浅色）及上述界面修复；`engines.dsh` 仍为 `>=0.2.3`，旧版 DSH 的 CSS/DOM 锚点保留兼容回退。
+
+### 测试
+
+- 新增 `tests/dsh-0.4-ui-compat.test.js`（4 个用例）：筛选规则只认普通会话行、运行徽标同名按 workspace id 匹配、未分组空 id、旧版标题前缀回退。
+- `tests/wide-chat-anchors.test.js` 新增 1 个用例：气泡加宽不再依赖会被 DSH 0.4 重置的 `--dsh-chat-content-width`。
+- 新增 `tests/package-metadata.test.js`（4 个用例）：中英 locale 标题与导出解析、插件页 SVG 图标规范与 256 KiB 上限、市场 256×256 RGBA 透明 PNG、#130 数据目录声明的关键字段与排除项。
+- 全量测试 1270 例：1269 通过 / 0 失败 / 1 跳过（约 227.5 秒）；`dsh-data-dirs validate` 退出码 0。
+
 ## 2026-12-24 · v0.11.0
 
 ### 新增
