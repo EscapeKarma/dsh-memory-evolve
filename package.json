@@ -1,0 +1,109 @@
+{
+  "name": "@escapekarma49/dsh-memory-evolve",
+  "version": "0.11.1",
+  "description": "【社区维护 · 原作者公开认可的主要维护分支】为 DeepSeek Harness 带来分层记忆（全局 / 用户 / 项目 / GIT 分支 / 每日）与自我进化（经验沉淀 + 技能自动创建）和技能管理、待办管理、CLI 调度（kimi/codex/grok/hermes 等外部 AI 统一调度）、临时信息便签，带 WebUI。Community-maintained fork of csyangwen/dsh-memory-evolve, publicly recognized by the original author as a community-maintained branch: Hermes-style long-term memory, self-evolution, skills, todos and external CLI agent dispatch for DeepSeek Harness.",
+  "type": "module",
+  "main": "lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./client": "./lib/client.js",
+    "./icon": "./assets/icon.svg",
+    "./locale/*.json": "./locale/*.json",
+    "./package.json": "./package.json"
+  },
+  "icon": "assets/icon.svg",
+  "scripts": {
+    "test": "node --test 'tests/*.test.js'",
+    "test:win": "node scripts/test-win.mjs",
+    "build": "node scripts/build.mjs",
+    "bench": "node scripts/bench.mjs",
+    "pack:release": "node scripts/pack-release.mjs",
+    "release": "node scripts/release.mjs",
+    "push": "node scripts/push.mjs"
+  },
+  "license": "MIT",
+  "author": {
+    "name": "EscapeKarma",
+    "url": "https://github.com/EscapeKarma"
+  },
+  "contributors": [
+    {
+      "name": "csyangwen (original author)",
+      "url": "https://github.com/csyangwen/dsh-memory-evolve"
+    }
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/EscapeKarma/dsh-memory-evolve.git"
+  },
+  "homepage": "https://github.com/EscapeKarma/dsh-memory-evolve#readme",
+  "bugs": {
+    "url": "https://github.com/EscapeKarma/dsh-memory-evolve/issues"
+  },
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "memory",
+    "long-term-memory",
+    "skills",
+    "todo",
+    "agent"
+  ],
+  "files": [
+    "NOTICE",
+    "lib/",
+    "scripts/",
+    "skills/",
+    "vendor/",
+    "docs/",
+    "assets/icon.svg",
+    "assets/icon-256.png",
+    "locale/",
+    "cordis.patch.yml",
+    "README.md",
+    "README.en.md",
+    "README-详细说明.md"
+  ],
+  "dsh": {
+    "client": {
+      "inject": [
+        "@deepseek-ai/dsh-client-runtime"
+      ],
+      "platform": "web"
+    },
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "dataDirsVersion": 3,
+    "dataDirs": [
+      {
+        "id": "memory-evolve-data",
+        "root": "dshHome",
+        "path": "memories",
+        "role": "config",
+        "label": {
+          "zh": "长期记忆、书签、画板与插件数据",
+          "en": "Memories, bookmarks, boards & data"
+        },
+        "exclude": [
+          "search-docs-index.json",
+          "*.tmp*"
+        ],
+        "resolve": {
+          "fromSetting": "memoryDir"
+        },
+        "allowOutsideHome": true
+      }
+    ]
+  },
+  "devDependencies": {
+    "esbuild": "0.28.1"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "dsh": ">=0.2.3"
+  }
+}

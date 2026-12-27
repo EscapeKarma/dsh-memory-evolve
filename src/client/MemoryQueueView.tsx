@@ -1,0 +1,1168 @@
+/**
+ * dsh-memory-evolve — session memory tab feature panels.
+ *
+ * The three sub-tabs of the session memory tab, migrated from the former
+ * settings-panel section (MemoryPanel, now removed): the pending memory
+ * suggestion queue, the pending skill queue, and the runtime-config form.
+ * Styling reuses the `me-` class prefix from styles.css.
+ *
+ * 队列数据与编辑草稿放在模块级 store（./memory-queue-store.ts）：会话页 Tab
+ * 的红点数字只能靠「dispose + 重新注册 slot」刷新，而重注册会让本视图整体
+ * 卸载重建。状态若留在组件里就会闪「加载中」、整块重拉接口、丢掉没提交的
+ * 编辑。数据与草稿搬到 store 后，重挂只是重渲染；操作成功后按服务端回报的
+ * 「实际移除序号」就地删除（不再整块重拉），只有徽标仍经 onChanged 走事件
+ * 通道刷新（让会话页标签的小红点即时更新，不等 30s 轮询）。
+ */
+import { useEffect, useState } from 'react'
+import type { Translate } from '@deepseek-ai/dsh-client-ui-slots'
+import { RUNTIME_CONFIG_CHANGED } from './todo-tab-lifecycle.js'
+import { isEnglishUi as isEn } from './ui-locale.ts'
+import {
+  applyRemovedIndices,
+  hydrateQueue,
+  isQueueFresh,
+  markConfigSaved,
+  patchConfigDraft,
+  reconcileQueueEntries,
+  removePendingSkill,
+  setSuggestionEdit,
+  setSuggestionTarget,
+  suggestionKey,
+  useQueueStore,
+} from './memory-queue-store.ts'
+import type { PendingSkill, SuggestionEntry } from './memory-queue-store.ts'
+
+/** Which feature sub-tab is active. */
+export type MemoryFeature = 'guide' | 'suggestions' | 'todo-suggestions' | 'skills' | 'config'
+
+/** Locale-bound props for the feature panels. */
+export interface MemoryQueueViewProps {
+  t: Translate
+  feature: MemoryFeature
+  /** Called after any queue/config mutation so the parent can re-poll badges. */
+  onChanged: () => void
+}
+
+/** 待办建议 target 的展示名（todo-life → 待办·生活）。 */
+function todoTargetLabel(t: Translate, target: string): string {
+  const track = target.slice(5)
+  if (track === 'life') return `${isEn() ? 'Todo' : '待办'}·${t('todo.track.life')}`
+  if (track === 'work') return `${isEn() ? 'Todo' : '待办'}·${t('todo.track.work')}`
+  if (track === 'project') return `${isEn() ? 'Todo' : '待办'}·${t('todo.track.project')}`
+  if (track === 'daily') return `${isEn() ? 'Todo' : '待办'}·${t('todo.track.daily')}`
+  return target
+}
+
+/** 建议目标 → 友好显示名（长期记忆/用户档案/项目关键记忆/待办·…）。 */
+function suggestTargetLabel(t: Translate, target: string): string {
+  if (target.startsWith('todo-')) return todoTargetLabel(t, target)
+  if (target === 'memory') return t('panel.suggestions.target.memory')
+  if (target === 'user') return t('panel.suggestions.target.user')
+  if (target === 'key') return t('panel.suggestions.target.key')
+  return target
+}
+
+/** 建议目标 → 徽标着色类后缀（memory/user/key/todo）。 */
+function suggestTargetClass(target: string): string {
+  return target.startsWith('todo-') ? 'todo' : target
+}
+
+/** 采纳时可选的目标轨（仅记忆三轨：默认=AI 推荐；可改到更合适的分类）。
+ *  待办建议不提供改分类下拉——直接采纳即按推荐写入待办轨。 */
+const SUGGEST_TARGETS = ['memory', 'user', 'key'] as const
+
+/**
+ * 一行展示数据：条目 + 服务端磁盘队列的原始 1-based 序号。
+ *
+ * 展示层按 hits 倒序排列（反复出现的建议最可能值得确认），但操作时必须回传
+ * 服务端磁盘队列的原始 1-based 序号——服务端 approve/reject/archive 按原始
+ * 顺序解释序号（lib/review.js）。若只排序不改号，任一 hits>1 的条目排到前面
+ * 后，「采纳第 1 条」实际处理的是另一条（误采纳/误拒绝）。
+ *
+ * 编辑草稿不按这个序号存：序号会随删除整体前移，按下标存会错位到别的条目
+ * （旧代码因此只能每次操作后 setEdits({}) 全清）。草稿一律用建议的稳定键。
+ */
+interface DisplayRow {
+  entry: SuggestionEntry
+  /** 服务端队列中的原始 1-based 序号。 */
+  index: number
+}
+
+/**
+ * 项目级建议（target=key / todo-project）显示项目标识：取 cwd 的最后一段
+ * 作为项目名（兼容 / 与 \ 分隔的路径），完整路径放 title 悬浮提示。
+ */
+function projectName(cwd: string): string {
+  const parts = cwd.split(/[\\/]/).filter((part) => part.length > 0)
+  return parts.length > 0 ? (parts[parts.length - 1] as string) : cwd
+}
+
+/** Runtime config view (subset returned by /api/config). */
+interface RuntimeConfig {
+  reviewEnabled: boolean
+  reviewInterval: number
+  skillReviewEnabled: boolean
+  perTurnProjectWrites: boolean
+  perTurnDailyWrites: boolean
+  perTurnKeyWrites: boolean
+  searchDocsEnabled: boolean
+  /** 本地搜索四档模式：all / filename / content / off。 */
+  searchDocsMode: string
+  coiEnabled: boolean
+  broadcastEnabled: boolean
+  sessionSearchEnabled: boolean
+  sessionEnabled: boolean
+  promptsEnabled: boolean
+  modelsEnabled: boolean
+  uiSettingsEnabled: boolean
+  /** 会话书签（独立子模块，默认关）。 */
+  bookmarkEnabled: boolean
+  /** 待办能力（默认开；关闭时 dtodo 工具、待办 Tab、到期提醒一并退出，数据保留）。 */
+  todoEnabled: boolean
+  /** 渠道通知（de_notify，独立子模块，默认关）：AI 完成任务后经 IM 渠道主动发通知。 */
+  notifyEnabled: boolean
+  /** 渠道直发（de_channel_send，独立子模块，默认开）：AI 主动把文本/图片/文件直发到渠道，不带通知标注。 */
+  channelSendEnabled: boolean
+  /** 项目记忆跨设备同步（/memory_sync，独立子模块，默认关）：Git 对账。 */
+  syncEnabled: boolean
+  /** 会话评审 Advisor（独立子模块，默认关）：评审员挂每个会话实时评审。 */
+  advisorEnabled: boolean
+  /** 无限画板（独立子模块，默认关）：素材集中台 + de_canvas 双向。 */
+  canvasEnabled: boolean
+  /** key 轨渐进式披露模式：auto（小数据量全量/大数据量摘要）/ off（始终全量）/ on（始终摘要）。 */
+  keyProgressiveDisclosure: 'auto' | 'off' | 'on'
+  /** auto 模式下条目数阈值：条目数 ≤ 此值时全量注入。 */
+  keyFullInjectThreshold: number
+  /** auto 模式下字符数阈值：总字符数 ≤ 此值时全量注入。 */
+  keyFullInjectCharLimit: number
+  /** 全局轨 memory 渐进式披露：auto（条数≤20 且字符≤8000 才全量）/ off（始终全量，默认）/ on（始终摘要）。
+   *  MEMORY.md 是全量注入的最大头（实测 on 可省约 60% 上下文）。 */
+  memoryProgressiveDisclosure: 'auto' | 'off' | 'on'
+  summaryMinChars?: number
+  /** 皮肤兼容表面：auto（探测主题透明度，透明时加不透明底）/ on（始终加）/ off（跟随主题）。 */
+  skinSafeSurfaces?: 'auto' | 'on' | 'off'
+  /** 全局轨 user 渐进式披露：同上。user 轨条目短、摘要收益小（实测约省 500 字符），一般保持 off。 */
+  userProgressiveDisclosure: 'auto' | 'off' | 'on'
+  /** #103 project 轨注入：off（默认，不注入，缓存最省）/ tail:N（只注入最近 N 条）/ always（全量）。
+   *  这两条轨道每次写入都会变，注入会让宿主每次追加一条 runtime-context 尾消息。 */
+  projectInjectMode: string
+  /** #103 daily 轨注入：取值同上。 */
+  dailyInjectMode: string
+  /** 记忆写入看门狗（用户拍板 2026-09-04：默认关——根源是模型指令遵循
+   *  能力，强模型不需要；打开后连续 N 轮未写 daily/project 快照会置顶提醒）。 */
+  perTurnWriteGuard: boolean
+  /** 看门狗触发阈值：连续 N 轮未写入即提醒（>=1 整数）。 */
+  writeGuardThreshold: number
+  /** #5 快照合并窗口：批量整理记忆期间快照降级为静态短提示（默认 true）。 */
+  consolidationGuard?: boolean
+}
+
+/** One fetch helper against the node half's API prefix. */
+async function api<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(`/memory-evolve${path}`, {
+    headers: { 'content-type': 'application/json' },
+    ...init,
+  })
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}))
+    throw new Error(body.error ?? `HTTP ${res.status}`)
+  }
+  return res.json() as Promise<T>
+}
+
+/** Summarize an approve/reject report into one line. */
+function summarizeReport(report: { lines?: string[]; removed?: number; remaining: number }): string {
+  const head = report.lines?.join(isEn() ? '; ' : '；') ?? (isEn() ? `${report.removed ?? 0} handled` : `已处理 ${report.removed ?? 0} 条`)
+  return isEn() ? `${head} (${report.remaining} remaining)` : `${head}（剩余 ${report.remaining} 条）`
+}
+
+/** Display-side formatting of the ISO timestamp; falls back to the raw string. */
+function formatTime(iso: string): string {
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return iso
+  return date.toLocaleString()
+}
+
+/** The three feature panels (suggestions / skills / config). */
+export function MemoryQueueView(props: MemoryQueueViewProps): JSX.Element {
+  const { t, feature, onChanged } = props
+  // 队列数据与编辑草稿来自模块级 store：本视图会因会话页 Tab 红点刷新而整体
+  // 重挂（宿主 dispose + 重新注册 slot，见 memory-queue-store.ts 头注释），
+  // 状态留在组件里就会闪空窗、整块重拉并丢掉未提交的编辑。
+  const { entries, skills, draft, edits, targetPicks } = useQueueStore()
+  const [notice, setNotice] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  /** 拉取三份数据并落地到 store（不清空现有数据：失败也保留上次结果）。 */
+  const load = (): void => {
+    void Promise.all([
+      api<{ entries: SuggestionEntry[] }>('/api/suggestions'),
+      api<{ entries: PendingSkill[] }>('/api/pending-skills'),
+      api<{ config: RuntimeConfig }>('/api/config'),
+    ]).then(([s, sk, c]) => {
+      hydrateQueue({ entries: s.entries, skills: sk.entries, config: c.config })
+    }).catch((error: Error) => {
+      setNotice({ kind: 'error', text: t('panel.config.failed', { message: error.message }) })
+    })
+  }
+
+  useEffect(() => {
+    // 刚操作过（store 已与服务端同步、数据仍在新鲜期内）就不重复拉：重挂只
+    // 重渲染。真正过期（或首次）才后台刷新——期间旧数据继续显示，无空窗。
+    if (!isQueueFresh()) load()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  /**
+   * 操作成功后的静默对账：只重拉队列本身，用来消除「服务端回报的位次」与
+   * 「本地快照」之间的漂移（期间别的会话可能刚入队）。不清空界面、不闪空窗、
+   * 不丢草稿；失败也不打断——本地乐观结果继续用，下次刷新自愈。
+   */
+  const reconcile = (): void => {
+    void api<{ entries: SuggestionEntry[] }>('/api/suggestions')
+      .then((s) => reconcileQueueEntries(s.entries))
+      .catch(() => { /* 对账尽力而为 */ })
+  }
+
+  const runSuggestions = (op: 'approve' | 'archive' | 'reject', indices: number[]): void => {
+    setBusy(true)
+    const body: { indices?: number[]; contents?: string[]; targets?: Record<string, string> } = {}
+    body.indices = indices
+    if (op === 'approve') {
+      // entries 是服务端原始顺序，序号 index 直接对应 entries[index - 1]；
+      // 编辑草稿与目标轨按稳定键取（见 memory-queue-store.ts 的 key 说明）。
+      const rows = indices.map((index) => entries?.[index - 1])
+      const contents = rows.map((entry) => (entry === undefined ? '' : edits[suggestionKey(entry)] ?? ''))
+      // Send contents only when the user actually edited some entry; an
+      // all-empty contents array would otherwise be treated as a real edit
+      // of every entry ("" is not nullish), overwriting the suggestion.
+      if (contents.some((content) => content !== '')) body.contents = contents
+      // 目标覆盖：只传与推荐轨不同的选择（不选 = 推荐轨，行为不变）。
+      const overrides: Record<string, string> = {}
+      indices.forEach((index, position) => {
+        const entry = rows[position]
+        if (entry === undefined) return
+        const pick = targetPicks[suggestionKey(entry)]
+        if (pick !== undefined && pick !== entry.target) overrides[String(index)] = pick
+      })
+      if (Object.keys(overrides).length > 0) body.targets = overrides
+    }
+    void api<{ lines?: string[]; removed?: number; remaining: number; removedIndices?: number[] }>(`/api/suggestions/${op}`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }).then((report) => {
+      setNotice({ kind: 'ok', text: summarizeReport(report) })
+      if (report.removedIndices === undefined) {
+        // 服务端没回报实际移除序号（老宿主）：退回重拉一次，绝不留下假条目
+        load()
+      } else {
+        // 就地删除真正落地的那些条目——写失败的会留在队列里，与服务端一致
+        applyRemovedIndices(report.removedIndices)
+        // 再静默对账一次：位次漂移 / 期间新入队的建议一并补齐
+        reconcile()
+      }
+      onChanged()
+    }).catch((error: Error) => {
+      setNotice({ kind: 'error', text: t('panel.config.failed', { message: error.message }) })
+    }).finally(() => setBusy(false))
+  }
+
+  const runSkill = (op: 'approve' | 'reject', name: string): void => {
+    setBusy(true)
+    void api<{ ok: boolean }>(`/api/pending-skills/${op}`, {
+      method: 'POST',
+      body: JSON.stringify({ name }),
+    }).then(() => {
+      setNotice({ kind: 'ok', text: t('panel.skills.done', { op: op === 'approve' ? t('panel.skills.approve') : t('panel.skills.reject') }) })
+      // 服务端回执即结果：本地删掉这条待确认技能，不重拉整份列表
+      removePendingSkill(name)
+      onChanged()
+    }).catch((error: Error) => {
+      setNotice({ kind: 'error', text: t('panel.config.failed', { message: error.message }) })
+    }).finally(() => setBusy(false))
+  }
+
+  const saveConfig = (): void => {
+    if (draft === null) return
+    setBusy(true)
+    // Send only the fields this panel edits: the GET response carries exactly
+    // the runtime-changeable keys, but an explicit patch keeps the payload
+    // stable if the host ever adds more (static config keys are rejected by
+    // the host's validateRuntimePatch).
+    // A4（巡检）：服务端只校验正整数，这里在提交前夹到 1..50——输入框被
+    // 清空/粘贴乱码时不会把「每 N 轮评审一次」变成 0 或天文数字。夹逼结果
+    // 同时回写草稿，patch 里保持 `键: draft.键` 的直通形状（配置契约测试
+    // 依赖这个形状，别把表达式塞进 patch）。
+    const safeInterval = Math.min(50, Math.max(1, Math.trunc(Number(draft.reviewInterval)) || 1))
+    if (draft.reviewInterval !== safeInterval) patchDraft({ reviewInterval: safeInterval })
+    const patch: RuntimeConfig = {
+      reviewEnabled: draft.reviewEnabled,
+      reviewInterval: draft.reviewInterval,
+      skillReviewEnabled: draft.skillReviewEnabled,
+      perTurnProjectWrites: draft.perTurnProjectWrites,
+      perTurnDailyWrites: draft.perTurnDailyWrites,
+      perTurnKeyWrites: draft.perTurnKeyWrites,
+      perTurnWriteGuard: draft.perTurnWriteGuard,
+      writeGuardThreshold: draft.writeGuardThreshold,
+      consolidationGuard: draft.consolidationGuard,
+      searchDocsEnabled: draft.searchDocsEnabled,
+      searchDocsMode: draft.searchDocsMode,
+      coiEnabled: draft.coiEnabled,
+      broadcastEnabled: draft.broadcastEnabled,
+      advisorEnabled: draft.advisorEnabled,
+      sessionSearchEnabled: draft.sessionSearchEnabled,
+      sessionEnabled: draft.sessionEnabled,
+      promptsEnabled: draft.promptsEnabled,
+      modelsEnabled: draft.modelsEnabled,
+      uiSettingsEnabled: draft.uiSettingsEnabled,
+      bookmarkEnabled: draft.bookmarkEnabled,
+      todoEnabled: draft.todoEnabled,
+      notifyEnabled: draft.notifyEnabled,
+      channelSendEnabled: draft.channelSendEnabled,
+      syncEnabled: draft.syncEnabled,
+      canvasEnabled: draft.canvasEnabled,
+      keyProgressiveDisclosure: draft.keyProgressiveDisclosure,
+      keyFullInjectThreshold: draft.keyFullInjectThreshold,
+      keyFullInjectCharLimit: draft.keyFullInjectCharLimit,
+      memoryProgressiveDisclosure: draft.memoryProgressiveDisclosure,
+      summaryMinChars: draft.summaryMinChars ?? 0,
+      skinSafeSurfaces: draft.skinSafeSurfaces ?? 'auto',
+      userProgressiveDisclosure: draft.userProgressiveDisclosure,
+      projectInjectMode: draft.projectInjectMode,
+      dailyInjectMode: draft.dailyInjectMode,
+    }
+    void api<{ config: RuntimeConfig }>('/api/config', {
+      method: 'POST',
+      body: JSON.stringify({ patch }),
+    }).then((res) => {
+      // 服务端回显即真值：config 与草稿一起对齐（草稿在 store 里，重挂不丢）
+      markConfigSaved(res.config)
+      // 配置保存成功后广播运行时配置变更事件：待办 Tab 生命周期监听它，
+      // 关闭 todoEnabled 时立即隐藏 Tab、重新启用时恢复（见 index.ts apply）。
+      window.dispatchEvent(new CustomEvent(RUNTIME_CONFIG_CHANGED, { detail: res.config }))
+      setNotice({ kind: 'ok', text: t('panel.config.saved') })
+    }).catch((error: Error) => {
+      setNotice({ kind: 'error', text: t('panel.config.failed', { message: error.message }) })
+    }).finally(() => setBusy(false))
+  }
+
+  const patchDraft = (patch: Partial<RuntimeConfig>): void => patchConfigDraft(patch)
+
+  /** 当前面板的建议行（序号=服务端原始队列的 1-based index）：记忆面板=非待办类，
+   *  待办面板=todo-* 类。按 hits 倒序展示（反复出现的建议最可能值得确认），
+   *  但序号始终取服务端原始位次，排序不影响操作对象。 */
+  const suggestionRows = (entries ?? [])
+    .map((entry, origIndex): DisplayRow => ({ entry, index: origIndex + 1 }))
+    .filter(({ entry }) => (feature === 'todo-suggestions')
+      ? entry.target.startsWith('todo-')
+      : !entry.target.startsWith('todo-'))
+    .sort((a, b) => (b.entry.hits ?? 1) - (a.entry.hits ?? 1))
+
+  return (
+    <div className="me-panel">
+      {notice !== null && (
+        <div className={`me-notice me-notice-${notice.kind}`}>{notice.text}</div>
+      )}
+
+      {feature === 'guide' && (
+        <section className="me-block">
+          <div className="me-block-head">
+            <h3 className="me-heading">{t('panel.guide.title')}</h3>
+          </div>
+          <p className="me-help">{t('panel.guide.intro')}</p>
+          <div className="me-guide">
+            <div className="me-guide-row">
+              <span className="me-guide-icon">🧠</span>
+              <span className="me-guide-body">
+                <strong>{t('panel.guide.memory.title')}</strong>
+                <span>{t('panel.guide.memory.desc')}</span>
+              </span>
+            </div>
+            <div className="me-guide-row">
+              <span className="me-guide-icon">🔄</span>
+              <span className="me-guide-body">
+                <strong>{t('panel.guide.review.title')}</strong>
+                <span>{t('panel.guide.review.desc')}</span>
+              </span>
+            </div>
+            <div className="me-guide-row">
+              <span className="me-guide-icon">✅</span>
+              <span className="me-guide-body">
+                <strong>{t('panel.guide.todo.title')}</strong>
+                <span>{t('panel.guide.todo.desc')}</span>
+              </span>
+            </div>
+            <div className="me-guide-row">
+              <span className="me-guide-icon">🛠️</span>
+              <span className="me-guide-body">
+                <strong>{t('panel.guide.skill.title')}</strong>
+                <span>{t('panel.guide.skill.desc')}</span>
+              </span>
+            </div>
+            <div className="me-guide-row">
+              <span className="me-guide-icon">🔍</span>
+              <span className="me-guide-body">
+                <strong>{t('panel.guide.search.title')}</strong>
+                <span>{t('panel.guide.search.desc')}</span>
+              </span>
+            </div>
+            <div className="me-guide-row">
+              <span className="me-guide-icon">🚀</span>
+              <span className="me-guide-body">
+                <strong>{t('panel.guide.coi.title')}</strong>
+                <span>{t('panel.guide.coi.desc')}</span>
+              </span>
+            </div>
+            <div className="me-guide-row">
+              <span className="me-guide-icon">📌</span>
+              <span className="me-guide-body">
+                <strong>{t('panel.guide.prompt.title')}</strong>
+                <span>{t('panel.guide.prompt.desc')}</span>
+              </span>
+            </div>
+            <div className="me-guide-row">
+              <span className="me-guide-icon">🧩</span>
+              <span className="me-guide-body">
+                <strong>{t('panel.guide.models.title')}</strong>
+                <span>{t('panel.guide.models.desc')}</span>
+              </span>
+            </div>
+            <div className="me-guide-row">
+              <span className="me-guide-icon">🧐</span>
+              <span className="me-guide-body">
+                <strong>{t('panel.guide.advisor.title')}</strong>
+                <span>{t('panel.guide.advisor.desc')}</span>
+              </span>
+            </div>
+            <div className="me-guide-row">
+              <span className="me-guide-icon">📨</span>
+              <span className="me-guide-body">
+                <strong>{t('panel.guide.broadcast.title')}</strong>
+                <span>{t('panel.guide.broadcast.desc')}</span>
+              </span>
+            </div>
+            <div className="me-guide-row">
+              <span className="me-guide-icon">📡</span>
+              <span className="me-guide-body">
+                <strong>{t('panel.guide.session.title')}</strong>
+                <span>{t('panel.guide.session.desc')}</span>
+              </span>
+            </div>
+            <div className="me-guide-row">
+              <span className="me-guide-icon">🧭</span>
+              <span className="me-guide-body">
+                <strong>{t('panel.guide.sessionOrch.title')}</strong>
+                <span>{t('panel.guide.sessionOrch.desc')}</span>
+              </span>
+            </div>
+            <div className="me-guide-row">
+              <span className="me-guide-icon">🎨</span>
+              <span className="me-guide-body">
+                <strong>{t('panel.guide.uiSettings.title')}</strong>
+                <span>{t('panel.guide.uiSettings.desc')}</span>
+              </span>
+            </div>
+            <div className="me-guide-row">
+              <span className="me-guide-icon">⭐</span>
+              <span className="me-guide-body">
+                <strong>{t('panel.guide.bookmark.title')}</strong>
+                <span>{t('panel.guide.bookmark.desc')}</span>
+              </span>
+            </div>
+            <div className="me-guide-row">
+              <span className="me-guide-icon">🖼️</span>
+              <span className="me-guide-body">
+                <strong>{t('panel.guide.canvas.title')}</strong>
+                <span>{t('panel.guide.canvas.desc')}</span>
+              </span>
+            </div>
+            <div className="me-guide-row">
+              <span className="me-guide-icon">🔁</span>
+              <span className="me-guide-body">
+                <strong>{t('panel.guide.sync.title')}</strong>
+                <span>{t('panel.guide.sync.desc')}</span>
+              </span>
+            </div>
+            <div className="me-guide-row">
+              <span className="me-guide-icon">🛡️</span>
+              <span className="me-guide-body">
+                <strong>{t('panel.guide.confirm.title')}</strong>
+                <span>{t('panel.guide.confirm.desc')}</span>
+              </span>
+            </div>
+          </div>
+          <h4 className="me-guide-sub">{t('panel.guide.best.title')}</h4>
+          <ul className="me-guide-tips">
+            <li>{t('panel.guide.best.1')}</li>
+            <li>{t('panel.guide.best.2')}</li>
+            <li>{t('panel.guide.best.3')}</li>
+            <li>{t('panel.guide.best.4')}</li>
+          </ul>
+          <p className="me-guide-loop">{t('panel.guide.loop')}</p>
+        </section>
+      )}
+
+      {(feature === 'suggestions' || feature === 'todo-suggestions') && (
+        <section className="me-block">
+          <div className="me-block-head">
+            <h3 className="me-heading">
+              {feature === 'todo-suggestions' ? t('panel.todoSuggestions.title') : t('panel.suggestions.title')}
+            </h3>
+            {suggestionRows.length > 0 && (
+              <span className="me-count">{suggestionRows.length}</span>
+            )}
+          </div>
+          <p className="me-help">
+            {feature === 'todo-suggestions' ? t('panel.todoSuggestions.help') : t('panel.suggestions.help')}
+          </p>
+          {entries === null ? (
+            <p className="me-muted">{t('panel.loading')}</p>
+          ) : suggestionRows.length === 0 ? (
+            <p className="me-empty">
+              {feature === 'todo-suggestions' ? t('panel.todoSuggestions.empty') : t('panel.suggestions.empty')}
+            </p>
+          ) : (
+            <>
+              <ul className="me-list">
+                {suggestionRows.map(({ entry, index }) => (
+                  <li key={`${entry.time}-${index}`} className="me-item">
+                    <div className="me-item-head">
+                      <span
+                        className={`me-badge me-badge-suggest me-badge-suggest-${suggestTargetClass(entry.target)}`}
+                        title={t('panel.suggestions.targetHint')}
+                      >
+                        {suggestTargetLabel(t, entry.target)}
+                      </span>
+                      {/* 项目级建议（项目关键记忆/项目待办）：标注来源项目，
+                          否则多条 key 建议看不出属于哪个项目的工作区间 */}
+                      {entry.cwd && (entry.target === 'key' || entry.target === 'todo-project') && (
+                        <span
+                          className="me-badge me-badge-project"
+                          title={t('panel.suggestions.projectHint', { path: entry.cwd })}
+                        >
+                          📁 {projectName(entry.cwd)}
+                        </span>
+                      )}
+                      {(entry.hits ?? 1) > 1 && (
+                        <span className="me-badge me-badge-hits" title={t('panel.suggestions.hitsHint')}>
+                          {t('panel.suggestions.hits', { count: entry.hits ?? 1 })}
+                        </span>
+                      )}
+                      <span className="me-item-time" title={entry.time}>{formatTime(entry.time)}</span>
+                      <span className="me-item-actions">
+                        {!entry.target.startsWith('todo-') && (
+                          <select
+                            className="me-pick-target"
+                            title={t('panel.suggestions.targetHint')}
+                            value={targetPicks[suggestionKey(entry)] ?? entry.target}
+                            onChange={(event) => setSuggestionTarget(suggestionKey(entry), event.target.value)}
+                          >
+                            {SUGGEST_TARGETS.map((target) => (
+                              <option key={target} value={target}>{suggestTargetLabel(t, target)}</option>
+                            ))}
+                          </select>
+                        )}
+                        <button
+                          type="button"
+                          className="me-btn me-btn-ok"
+                          disabled={busy}
+                          onClick={() => runSuggestions('approve', [index])}
+                        >
+                          {t('panel.suggestions.approve')}
+                        </button>
+                        <button
+                          type="button"
+                          className="me-btn me-btn-archive"
+                          disabled={busy}
+                          title={t('panel.suggestions.archiveHint')}
+                          onClick={() => runSuggestions('archive', [index])}
+                        >
+                          {t('panel.suggestions.archive')}
+                        </button>
+                        <button
+                          type="button"
+                          className="me-btn me-btn-danger"
+                          disabled={busy}
+                          onClick={() => runSuggestions('reject', [index])}
+                        >
+                          {t('panel.suggestions.reject')}
+                        </button>
+                      </span>
+                    </div>
+                    <textarea
+                      className="me-item-edit"
+                      rows={3}
+                      value={edits[suggestionKey(entry)] ?? entry.content}
+                      onChange={(event) => setSuggestionEdit(suggestionKey(entry), event.target.value)}
+                    />
+                    <p className="me-item-reason">
+                      {entry.reason !== undefined && entry.reason !== '' ? entry.reason : t('panel.suggestions.editHint')}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+              <div className="me-bulk">
+                <button
+                  type="button"
+                  className="me-btn me-btn-ok"
+                  disabled={busy}
+                  onClick={() => runSuggestions('approve', suggestionRows.map((row) => row.index))}
+                >
+                  {t('panel.suggestions.approveAll')}
+                </button>
+                <button
+                  type="button"
+                  className="me-btn me-btn-danger"
+                  disabled={busy}
+                  onClick={() => runSuggestions('reject', suggestionRows.map((row) => row.index))}
+                >
+                  {t('panel.suggestions.rejectAll')}
+                </button>
+              </div>
+            </>
+          )}
+        </section>
+      )}
+
+      {feature === 'skills' && (
+        <section className="me-block">
+          <div className="me-block-head">
+            <h3 className="me-heading">{t('panel.skills.title')}</h3>
+            {skills !== null && skills.length > 0 && (
+              <span className="me-count">{skills.length}</span>
+            )}
+          </div>
+          <p className="me-help">{t('panel.skills.help')}</p>
+          {skills === null ? (
+            <p className="me-muted">{t('panel.loading')}</p>
+          ) : skills.length === 0 ? (
+            <p className="me-empty">{t('panel.skills.empty')}</p>
+          ) : (
+            <ul className="me-list">
+              {skills.map((skill) => (
+                <li key={skill.name} className="me-item">
+                  <div className="me-item-head">
+                    <span className="me-badge me-badge-target">{skill.name}</span>
+                    <span className="me-item-time">{t('panel.skills.pending')}</span>
+                    <span className="me-item-actions">
+                      <button
+                        type="button"
+                        className="me-btn me-btn-ok"
+                        disabled={busy}
+                        onClick={() => runSkill('approve', skill.name)}
+                      >
+                        {t('panel.skills.approve')}
+                      </button>
+                      <button
+                        type="button"
+                        className="me-btn me-btn-danger"
+                        disabled={busy}
+                        onClick={() => runSkill('reject', skill.name)}
+                      >
+                        {t('panel.skills.reject')}
+                      </button>
+                    </span>
+                  </div>
+                  <p className="me-item-reason">{skill.description}</p>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+
+      {feature === 'config' && (
+        <section className="me-block">
+          <div className="me-block-head">
+            <h3 className="me-heading">{t('panel.config.title')}</h3>
+          </div>
+          <p className="me-help">{t('panel.config.help')}</p>
+          {draft === null ? (
+            <p className="me-muted">{t('panel.loading')}</p>
+          ) : (
+            <div className="me-form">
+              <div className="me-group">
+                <label className="me-field">
+                  <span className="me-field-label">
+                    {t('panel.config.reviewEnabled')}
+                    <em className="me-field-hint">{t('panel.config.reviewEnabled.hint')}</em>
+                  </span>
+                  <input
+                    type="checkbox"
+                    className="me-switch"
+                    checked={draft.reviewEnabled}
+                    onChange={(event) => patchDraft({ reviewEnabled: event.target.checked })}
+                  />
+                </label>
+                <label className="me-field">
+                  <span className="me-field-label">
+                    {t('panel.config.reviewInterval')}
+                    <em className="me-field-hint">{t('panel.config.reviewInterval.hint')}</em>
+                  </span>
+                  <input
+                    type="number"
+                    className="me-input"
+                    min={1}
+                    value={draft.reviewInterval}
+                    onChange={(event) => {
+                      // A4（巡检）：清空输入框时 Number('') = 0，会把「每 5 轮
+                      // 评审一次」静默变成 0。输入过程中允许暂时非法，真正的
+                      // 夹逼在 saveConfig 里做（避免边输入边被改成 1）。
+                      const next = Math.trunc(Number(event.target.value))
+                      patchDraft({ reviewInterval: Number.isFinite(next) ? next : 0 })
+                    }}
+                  />
+                </label>
+              </div>
+              <div className="me-group">
+                <label className="me-field">
+                  <span className="me-field-label">
+                    {t('panel.config.skillReviewEnabled')}
+                    <em className="me-field-hint">{t('panel.config.skillReviewEnabled.hint')}</em>
+                  </span>
+                  <input
+                    type="checkbox"
+                    className="me-switch"
+                    checked={draft.skillReviewEnabled}
+                    onChange={(event) => patchDraft({ skillReviewEnabled: event.target.checked })}
+                  />
+                </label>
+                {/* 记忆写入看门狗（PR #37，用户拍板 2026-09-04：默认关——
+                    根源是模型指令遵循能力，强模型不需要；打开后连续 N 轮
+                    未写 daily/project 快照置顶提醒，写入即消）。 */}
+                <label className="me-field">
+                  <span className="me-field-label">
+                    {t('panel.config.perTurnWriteGuard')}
+                    <em className="me-field-hint">{t('panel.config.perTurnWriteGuard.hint')}</em>
+                  </span>
+                  <input
+                    type="checkbox"
+                    className="me-switch"
+                    checked={draft.perTurnWriteGuard}
+                    onChange={(event) => patchDraft({ perTurnWriteGuard: event.target.checked })}
+                  />
+                </label>
+                <label className="me-field">
+                  <span className="me-field-label">
+                    {t('panel.config.writeGuardThreshold')}
+                    <em className="me-field-hint">{t('panel.config.writeGuardThreshold.hint')}</em>
+                  </span>
+                  <input
+                    type="number"
+                    className="me-input"
+                    min={1}
+                    value={draft.writeGuardThreshold}
+                    onChange={(event) => {
+                      // 与 keyFullInjectThreshold 同款 clamp：清空/小数/0 → 1
+                      const n = Number(event.target.value)
+                      patchDraft({ writeGuardThreshold: Number.isFinite(n) && n >= 1 ? Math.floor(n) : 1 })
+                    }}
+                  />
+                </label>
+                <label className="me-field">
+                  <span className="me-field-label">
+                    {t('panel.config.consolidationGuard')}
+                    <em className="me-field-hint">{t('panel.config.consolidationGuard.hint')}</em>
+                  </span>
+                  <input
+                    type="checkbox"
+                    className="me-switch"
+                    checked={draft.consolidationGuard ?? true}
+                    onChange={(event) => patchDraft({ consolidationGuard: event.target.checked })}
+                  />
+                </label>
+              </div>
+              <div className="me-group">
+                <label className="me-field">
+                  <span className="me-field-label">
+                    {t('panel.config.perTurnProjectWrites')}
+                    <em className="me-field-hint">{t('panel.config.perTurnProjectWrites.hint')}</em>
+                  </span>
+                  <input
+                    type="checkbox"
+                    className="me-switch"
+                    checked={draft.perTurnProjectWrites}
+                    onChange={(event) => patchDraft({ perTurnProjectWrites: event.target.checked })}
+                  />
+                </label>
+                <label className="me-field">
+                  <span className="me-field-label">
+                    {t('panel.config.perTurnDailyWrites')}
+                    <em className="me-field-hint">{t('panel.config.perTurnDailyWrites.hint')}</em>
+                  </span>
+                  <input
+                    type="checkbox"
+                    className="me-switch"
+                    checked={draft.perTurnDailyWrites}
+                    onChange={(event) => patchDraft({ perTurnDailyWrites: event.target.checked })}
+                  />
+                </label>
+                <label className="me-field">
+                  <span className="me-field-label">
+                    {t('panel.config.perTurnKeyWrites')}
+                    <em className="me-field-hint">{t('panel.config.perTurnKeyWrites.hint')}</em>
+                  </span>
+                  <input
+                    type="checkbox"
+                    className="me-switch"
+                    checked={draft.perTurnKeyWrites}
+                    onChange={(event) => patchDraft({ perTurnKeyWrites: event.target.checked })}
+                  />
+                </label>
+              </div>
+              {/* key 轨渐进式披露配置组 */}
+              <div className="me-group">
+                <label className="me-field">
+                  <span className="me-field-label">
+                    {t('panel.config.keyProgressiveDisclosure')}
+                    <em className="me-field-hint">{t('panel.config.keyProgressiveDisclosure.hint')}</em>
+                  </span>
+                  <select
+                    className="me-todo-select"
+                    value={draft.keyProgressiveDisclosure ?? 'off'}
+                    onChange={(event) => patchDraft({ keyProgressiveDisclosure: event.target.value })}
+                  >
+                    <option value="auto">{t('panel.config.keyProgressiveDisclosure.auto')}</option>
+                    <option value="off">{t('panel.config.keyProgressiveDisclosure.off')}</option>
+                    <option value="on">{t('panel.config.keyProgressiveDisclosure.on')}</option>
+                  </select>
+                </label>
+                <label className="me-field">
+                  <span className="me-field-label">
+                    {t('panel.config.memoryProgressiveDisclosure')}
+                    <em className="me-field-hint">{t('panel.config.memoryProgressiveDisclosure.hint')}</em>
+                  </span>
+                  <select
+                    className="me-todo-select"
+                    value={draft.memoryProgressiveDisclosure ?? 'off'}
+                    onChange={(event) => patchDraft({ memoryProgressiveDisclosure: event.target.value })}
+                  >
+                    <option value="auto">{t('panel.config.memoryProgressiveDisclosure.auto')}</option>
+                    <option value="off">{t('panel.config.memoryProgressiveDisclosure.off')}</option>
+                    <option value="on">{t('panel.config.memoryProgressiveDisclosure.on')}</option>
+                  </select>
+                </label>
+                <label className="me-field">
+                  <span className="me-field-label">
+                    {t('panel.config.userProgressiveDisclosure')}
+                    <em className="me-field-hint">{t('panel.config.userProgressiveDisclosure.hint')}</em>
+                  </span>
+                  <select
+                    className="me-todo-select"
+                    value={draft.userProgressiveDisclosure ?? 'off'}
+                    onChange={(event) => patchDraft({ userProgressiveDisclosure: event.target.value })}
+                  >
+                    <option value="auto">{t('panel.config.userProgressiveDisclosure.auto')}</option>
+                    <option value="off">{t('panel.config.userProgressiveDisclosure.off')}</option>
+                    <option value="on">{t('panel.config.userProgressiveDisclosure.on')}</option>
+                  </select>
+                </label>
+                {/* 摘要模式下按条目长度折叠（v2）：短条目保持全文，长条目折成摘要行 */}
+                <label className="me-field">
+                  <span className="me-field-label">
+                    {t('panel.config.summaryMinChars')}
+                    <em className="me-field-hint">{t('panel.config.summaryMinChars.hint')}</em>
+                  </span>
+                  <select
+                    className="me-todo-select"
+                    value={String(draft.summaryMinChars ?? 0)}
+                    onChange={(event) => patchDraft({ summaryMinChars: Number(event.target.value) })}
+                  >
+                    <option value="0">{t('panel.config.summaryMinChars.off')}</option>
+                    <option value="200">200</option>
+                    <option value="400">400</option>
+                    <option value="800">800</option>
+                  </select>
+                </label>
+                {/* 皮肤兼容表面：装了皮肤（半透明背景）时给插件面板加不透明底，避免文字叠在插画上 */}
+                <label className="me-field">
+                  <span className="me-field-label">
+                    {t('panel.config.skinSafeSurfaces')}
+                    <em className="me-field-hint">{t('panel.config.skinSafeSurfaces.hint')}</em>
+                  </span>
+                  <select
+                    className="me-todo-select"
+                    value={draft.skinSafeSurfaces ?? 'auto'}
+                    onChange={(event) => patchDraft({ skinSafeSurfaces: event.target.value as 'auto' | 'on' | 'off' })}
+                  >
+                    <option value="auto">{t('panel.config.skinSafeSurfaces.auto')}</option>
+                    <option value="on">{t('panel.config.skinSafeSurfaces.on')}</option>
+                    <option value="off">{t('panel.config.skinSafeSurfaces.off')}</option>
+                  </select>
+                </label>
+                {/* #103 轨道级注入：project / daily 默认不注入（每次写入都变，会废掉缓存） */}
+                <label className="me-field">
+                  <span className="me-field-label">
+                    {t('panel.config.projectInjectMode')}
+                    <em className="me-field-hint">{t('panel.config.projectInjectMode.hint')}</em>
+                  </span>
+                  <select
+                    className="me-todo-select"
+                    value={draft.projectInjectMode ?? 'off'}
+                    onChange={(event) => patchDraft({ projectInjectMode: event.target.value })}
+                  >
+                    <option value="off">{t('panel.config.injectMode.off')}</option>
+                    <option value="tail:5">{t('panel.config.injectMode.tail5')}</option>
+                    <option value="tail:20">{t('panel.config.injectMode.tail20')}</option>
+                    <option value="always">{t('panel.config.injectMode.always')}</option>
+                  </select>
+                </label>
+                <label className="me-field">
+                  <span className="me-field-label">
+                    {t('panel.config.dailyInjectMode')}
+                    <em className="me-field-hint">{t('panel.config.dailyInjectMode.hint')}</em>
+                  </span>
+                  <select
+                    className="me-todo-select"
+                    value={draft.dailyInjectMode ?? 'off'}
+                    onChange={(event) => patchDraft({ dailyInjectMode: event.target.value })}
+                  >
+                    <option value="off">{t('panel.config.injectMode.off')}</option>
+                    <option value="tail:5">{t('panel.config.injectMode.tail5')}</option>
+                    <option value="tail:20">{t('panel.config.injectMode.tail20')}</option>
+                    <option value="always">{t('panel.config.injectMode.always')}</option>
+                  </select>
+                </label>
+                <label className="me-field">
+                  <span className="me-field-label">
+                    {t('panel.config.keyFullInjectThreshold')}
+                    <em className="me-field-hint">{t('panel.config.keyFullInjectThreshold.hint')}</em>
+                  </span>
+                  <input
+                    type="number"
+                    className="me-input"
+                    min={1}
+                    value={draft.keyFullInjectThreshold ?? 3}
+                    onChange={(event) => {
+                      // 审查修复：清空输入框 Number('')=0 会违反服务端 value<1
+                      // 校验（保存必失败）——clamp 到最小值 1。
+                      const n = Number(event.target.value)
+                      patchDraft({ keyFullInjectThreshold: Number.isFinite(n) && n >= 1 ? Math.floor(n) : 1 })
+                    }}
+                  />
+                </label>
+                <label className="me-field">
+                  <span className="me-field-label">
+                    {t('panel.config.keyFullInjectCharLimit')}
+                    <em className="me-field-hint">{t('panel.config.keyFullInjectCharLimit.hint')}</em>
+                  </span>
+                  <input
+                    type="number"
+                    className="me-input"
+                    min={100}
+                    value={draft.keyFullInjectCharLimit ?? 1500}
+                    onChange={(event) => {
+                      // 审查修复：清空输入框 Number('')=0 违反 min:100 与服务端
+                      // 正整数校验——clamp 到最小值 100。
+                      const n = Number(event.target.value)
+                      patchDraft({ keyFullInjectCharLimit: Number.isFinite(n) && n >= 100 ? Math.floor(n) : 100 })
+                    }}
+                  />
+                </label>
+              </div>
+              <div className="me-group">
+                <label className="me-field">
+                  <span className="me-field-label">
+                    {t('panel.config.searchDocsEnabled')}
+                    <em className="me-field-hint">{t('panel.config.searchDocsEnabled.hint')}</em>
+                  </span>
+                  {/* 四档模式（用户拍板）：all=文件名+内容 / filename=仅文件名 /
+                      content=仅内容 / off=工具不注册。select 比 checkbox 直观。 */}
+                  <select
+                    className="me-todo-select"
+                    value={draft.searchDocsMode ?? (draft.searchDocsEnabled ? 'all' : 'off')}
+                    onChange={(event) => {
+                      const mode = event.target.value
+                      patchDraft({
+                        searchDocsMode: mode,
+                        searchDocsEnabled: mode !== 'off', // 兼容旧键（驱动注册/卸载）
+                      })
+                    }}
+                  >
+                    <option value="all">{t('panel.config.searchDocsMode.all')}</option>
+                    <option value="filename">{t('panel.config.searchDocsMode.filename')}</option>
+                    <option value="content">{t('panel.config.searchDocsMode.content')}</option>
+                    <option value="off">{t('panel.config.searchDocsMode.off')}</option>
+                  </select>
+                </label>
+                <label className="me-field">
+                  <span className="me-field-label">
+                    {t('panel.config.coiEnabled')}
+                    <em className="me-field-hint">{t('panel.config.coiEnabled.hint')}</em>
+                  </span>
+                  <input
+                    type="checkbox"
+                    className="me-switch"
+                    checked={draft.coiEnabled}
+                    onChange={(event) => patchDraft({ coiEnabled: event.target.checked })}
+                  />
+                </label>
+                <label className="me-field">
+                  <span className="me-field-label">
+                    {t('panel.config.broadcastEnabled')}
+                    <em className="me-field-hint">{t('panel.config.broadcastEnabled.hint')}</em>
+                  </span>
+                  <input
+                    type="checkbox"
+                    className="me-switch"
+                    checked={draft.broadcastEnabled}
+                    onChange={(event) => patchDraft({ broadcastEnabled: event.target.checked })}
+                  />
+                </label>
+                <label className="me-field">
+                  <span className="me-field-label">
+                    {t('panel.config.advisorEnabled')}
+                    <em className="me-field-hint">{t('panel.config.advisorEnabled.hint')}</em>
+                  </span>
+                  <input
+                    type="checkbox"
+                    className="me-switch"
+                    checked={draft.advisorEnabled}
+                    onChange={(event) => patchDraft({ advisorEnabled: event.target.checked })}
+                  />
+                </label>
+                <label className="me-field">
+                  <span className="me-field-label">
+                    {t('panel.config.notifyEnabled')}
+                    <em className="me-field-hint">{t('panel.config.notifyEnabled.hint')}</em>
+                  </span>
+                  <input
+                    type="checkbox"
+                    className="me-switch"
+                    checked={draft.notifyEnabled}
+                    onChange={(event) => patchDraft({ notifyEnabled: event.target.checked })}
+                  />
+                </label>
+                <label className="me-field">
+                  <span className="me-field-label">
+                    {t('panel.config.channelSendEnabled')}
+                    <em className="me-field-hint">{t('panel.config.channelSendEnabled.hint')}</em>
+                  </span>
+                  <input
+                    type="checkbox"
+                    className="me-switch"
+                    checked={draft.channelSendEnabled}
+                    onChange={(event) => patchDraft({ channelSendEnabled: event.target.checked })}
+                  />
+                </label>
+                <label className="me-field">
+                  <span className="me-field-label">
+                    {t('panel.config.syncEnabled')}
+                    <em className="me-field-hint">{t('panel.config.syncEnabled.hint')}</em>
+                  </span>
+                  <input
+                    type="checkbox"
+                    className="me-switch"
+                    checked={draft.syncEnabled}
+                    onChange={(event) => patchDraft({ syncEnabled: event.target.checked })}
+                  />
+                </label>
+                <label className="me-field">
+                  <span className="me-field-label">
+                    {t('panel.config.canvasEnabled')}
+                    <em className="me-field-hint">{t('panel.config.canvasEnabled.hint')}</em>
+                  </span>
+                  <input
+                    type="checkbox"
+                    className="me-switch"
+                    checked={draft.canvasEnabled}
+                    onChange={(event) => patchDraft({ canvasEnabled: event.target.checked })}
+                  />
+                </label>
+                <label className="me-field">
+                  <span className="me-field-label">
+                    {t('panel.config.sessionEnabled')}
+                    <em className="me-field-hint">{t('panel.config.sessionEnabled.hint')}</em>
+                  </span>
+                  <input
+                    type="checkbox"
+                    className="me-switch"
+                    checked={draft.sessionEnabled}
+                    onChange={(event) => patchDraft({ sessionEnabled: event.target.checked })}
+                  />
+                </label>
+                <label className="me-field">
+                  <span className="me-field-label">
+                    {t('panel.config.sessionSearchEnabled')}
+                    <em className="me-field-hint">{t('panel.config.sessionSearchEnabled.hint')}</em>
+                  </span>
+                  <input
+                    type="checkbox"
+                    className="me-switch"
+                    checked={draft.sessionSearchEnabled}
+                    onChange={(event) => patchDraft({ sessionSearchEnabled: event.target.checked })}
+                  />
+                </label>
+                <label className="me-field">
+                  <span className="me-field-label">
+                    {t('panel.config.promptsEnabled')}
+                    <em className="me-field-hint">{t('panel.config.promptsEnabled.hint')}</em>
+                  </span>
+                  <input
+                    type="checkbox"
+                    className="me-switch"
+                    checked={draft.promptsEnabled}
+                    onChange={(event) => patchDraft({ promptsEnabled: event.target.checked })}
+                  />
+                </label>
+                <label className="me-field">
+                  <span className="me-field-label">
+                    {t('panel.config.modelsEnabled')}
+                    <em className="me-field-hint">{t('panel.config.modelsEnabled.hint')}</em>
+                  </span>
+                  <input
+                    type="checkbox"
+                    className="me-switch"
+                    checked={draft.modelsEnabled}
+                    onChange={(event) => patchDraft({ modelsEnabled: event.target.checked })}
+                  />
+                </label>
+                <label className="me-field">
+                  <span className="me-field-label">
+                    {t('panel.config.uiSettingsEnabled')}
+                    <em className="me-field-hint">{t('panel.config.uiSettingsEnabled.hint')}</em>
+                  </span>
+                  <input
+                    type="checkbox"
+                    className="me-switch"
+                    checked={draft.uiSettingsEnabled}
+                    onChange={(event) => patchDraft({ uiSettingsEnabled: event.target.checked })}
+                  />
+                </label>
+                <label className="me-field">
+                  <span className="me-field-label">
+                    {t('panel.config.bookmarkEnabled')}
+                    <em className="me-field-hint">{t('panel.config.bookmarkEnabled.hint')}</em>
+                  </span>
+                  <input
+                    type="checkbox"
+                    className="me-switch"
+                    checked={draft.bookmarkEnabled}
+                    onChange={(event) => patchDraft({ bookmarkEnabled: event.target.checked })}
+                  />
+                </label>
+                <label className="me-field">
+                  <span className="me-field-label">
+                    {t('panel.config.todoEnabled')}
+                    <em className="me-field-hint">{t('panel.config.todoEnabled.hint')}</em>
+                  </span>
+                  <input
+                    type="checkbox"
+                    className="me-switch"
+                    checked={draft.todoEnabled}
+                    onChange={(event) => patchDraft({ todoEnabled: event.target.checked })}
+                  />
+                </label>
+              </div>
+              <div className="me-actions">
+                <button type="button" className="me-btn me-btn-primary" disabled={busy} onClick={saveConfig}>
+                  {t('panel.config.save')}
+                </button>
+              </div>
+            </div>
+          )}
+        </section>
+      )}
+    </div>
+  )
+}

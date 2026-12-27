@@ -1,0 +1,9 @@
+.DS_Store
+*.log
+docs-local/
+node_modules/
+lib.bak-0812/
+.dsh/
+dist/
+.dsh-source/
+tmp/
