@@ -304,7 +304,7 @@ Runtime settings live under *Settings → Memory Evolve → Configuration*, or i
 | Key | Default | Meaning |
 | --- | --- | --- |
 | `reviewEnabled` / `reviewInterval` | `false` / `5` | in-turn memory review and its interval |
-| `reviewMode` | `suggest` | `suggest` = proposals go to the queue; `auto` = write directly |
+| `reviewMode` | `suggest` | `suggest` = proposals go to the queue (model `add` calls to `memory`/`user` also enter the pending queue); `auto` = write directly |
 | `keyProgressiveDisclosure` / `memoryProgressiveDisclosure` / `userProgressiveDisclosure` | `off` | `off` full text / `auto` full for small datasets / `on` always summaries |
 | `summaryMinChars` | `0` | In summary mode, entries whose body is at most this many characters stay fully injected; longer ones fold into a one-line summary. `0`=off (same as before), `400` recommended (~61% saving); available from 0.5.0 |
 | `keyDutyText` | `''` | Custom text for the per-turn "project key facts" reminder line (empty = built-in wording, max 500 chars). Teams can use it to state what belongs in `key`; use `perTurnKeyWrites: false` to drop the line entirely. Available from 0.7.9 |

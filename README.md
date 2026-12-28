@@ -314,7 +314,7 @@ AI 的对话是「一次性」的：换项目、隔几天、开新会话就忘�
 | 配置项 | 默认 | 说明 |
 | --- | --- | --- |
 | `reviewEnabled` / `reviewInterval` | `false` / `5` | 回合内记忆审查与间隔 |
-| `reviewMode` | `suggest` | `suggest`=提议走确认队列；`auto`=直接写 |
+| `reviewMode` | `suggest` | `suggest`=提议走确认队列（模型对 `memory`/`user` 的 `add` 也进入待确认队列）；`auto`=直接写 |
 | `keyProgressiveDisclosure` / `memoryProgressiveDisclosure` / `userProgressiveDisclosure` | `off` | `off` 全量注入 / `auto` 小数据量全量 / `on` 始终摘要 |
 | `summaryMinChars` | `0` | 摘要模式下正文不超过该字符数的条目保持全文，更长的才折成摘要行。`0`=关闭（与旧版一致），建议 `400`（实测省约 61%）；相邻版本 0.5.0 起可用 |
 | `keyDutyText` | `''` | 自定义每回合收尾的「项目关键记忆」提示行（空 = 用内置文案，上限 500 字）。团队可借此约定 key 里只放什么；关闭整个提示仍用 `perTurnKeyWrites: false`。0.7.9 起可用 |

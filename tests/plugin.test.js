@@ -290,7 +290,9 @@ test('search docs tool: 默认禁用不注册；配置/运行时 state 开启后
 test('memory tool end-to-end add/list/replace/remove', async () => {
   const dir = tempDir()
   const ctx = fakeCtx()
-  apply(ctx, { memoryDir: dir })
+  // #17 起默认 suggest 模式下全局轨 add 进待确认队列；本用例验证自动写入
+  // 模式下的直接增删改闭环（确认队列路径见 global-write-confirm.test.js）。
+  apply(ctx, { memoryDir: dir, reviewMode: 'auto' })
   const tool = ctx.state.tools.find((t) => t.name === 'memory')
 
   const added = await tool.execute({ action: 'add', target: 'user', content: '用户喜欢简洁回答' }, fakeExec())
@@ -315,7 +317,9 @@ test('memory tool end-to-end add/list/replace/remove', async () => {
 test('memory tool archive + archived list round-trip', async () => {
   const dir = tempDir()
   const ctx = fakeCtx()
-  apply(ctx, { memoryDir: dir })
+  // #17 起 suggest 模式全局轨 add 进待确认队列；本用例需要真实条目做归档，
+  // 用 auto 模式直写（待确认队列路径见 global-write-confirm.test.js）。
+  apply(ctx, { memoryDir: dir, reviewMode: 'auto' })
   const tool = ctx.state.tools.find((t) => t.name === 'memory')
   const execCwd = (cwd) => ({ agent: { session: { header: { cwd } } }, callId: 'c1', signal: new AbortController().signal })
 
