@@ -1,11 +1,12 @@
 # 更新日志（Changelog）
 
-## 未发布
+## 2026-12-29 · v0.11.2
 
 ### 修复
 
 - **suggest 模式下主会话直写 `memory` / `user` 绕过确认队列（#17）**：此前只有子代理写入全局轨会被门禁，主会话调用 `memory` 工具 `action=add` 仍直接落盘，与 `docs/rules.md` 的确认制不一致。现在默认 `reviewMode=suggest` 时，主会话对 `memory` / `user` 的 `add` 与 `key` 一样进入 `SUGGESTIONS.jsonl` 待确认队列（可在记忆 Tab 或 `/memory_review` 确认/拒绝/编辑），用户采纳后才写入并注入；`reviewMode=auto` 保持直接写入，`key` 始终走确认队列。`replace` / `retag` / `remove` / `archive` 等对已有条目的维护操作不变，`daily` / `project` 日志仍直写。
 - 测试：新增 `tests/global-write-confirm.test.js`（3 例）覆盖默认 suggest 队列与确认后落盘、运行时切换 auto、key 始终确认、日志轨不受影响；`tests/plugin.test.js` 的两个直写用例显式切到 `reviewMode: 'auto'`。
+- 感谢 @newbeebird 的反馈与修复（#17、#19）。
 
 ## 2026-12-27 · v0.11.1
 
