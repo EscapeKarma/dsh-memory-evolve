@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **Main-session `memory`/`user` writes bypassed the confirmation queue in suggest mode (#17)**: previously only subagent writes to global tracks were gated; the main session could call `memory` with `action=add` and persist directly, contradicting the confirmation policy documented in `docs/rules.md`. With the default `reviewMode=suggest`, main-session `add` calls to `memory`/`user` now enter the `SUGGESTIONS.jsonl` pending queue like `key` (confirm/reject/edit via `/memory_review` or the Memory tab) and are written and injected only after user approval. `reviewMode=auto` keeps direct writes, `key` always stays confirmation-gated, and maintenance operations (`replace`/`retag`/`remove`/`archive`) plus `daily`/`project` logs are unchanged.
+- Tests: added `tests/global-write-confirm.test.js` (3 cases) for the default suggest queue and approval path, runtime switch to auto, key always queued, and logs staying direct; two direct-write cases in `tests/plugin.test.js` now explicitly use `reviewMode: 'auto'`.
+
 ## 2026-12-27 · v0.11.1
 
 ### Fixed
