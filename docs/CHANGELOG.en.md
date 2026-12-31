@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **Memory recall layer (enabled by default)**: `agent/pre-step` runs trigger-word and one-hop bidirectional-link recall for each direct user message; matched excerpts are appended as one plugin-sourced message within `recallMaxEntries` / `recallExcerptChars` / `recallBudgetChars`. The full snapshot and canonical memory files stay unchanged. Sidecars live in `<memoryDir>/recall/{triggers.json,links.json}`; every retrieval (including zero-hit turns) appends a trace without raw query text to `<memoryDir>/recall/trace.jsonl`. Adds `recallEnabled` (`true`), budget settings, and `scripts/recall-report.mjs`; see `docs/recall.md`.
+
+### Fixed
+
+- **The memory-review due reminder now travels as its own small plugin message**: `memory:snapshot` no longer changes text on `dueWarning`. Once `reviewInterval` is reached, `installReviewDueReminder` (on `agent/pre-step`) appends one `plugin:dsh-memory-evolve` message per user turn and stops after `memory_review_status complete` resets the counter. This keeps a review cycle from re-materializing the whole runtime-context snapshot. `tests/plugin.test.js` now asserts byte-identical due / not-due snapshots and covers the reminder message.
+- **`skills-global` manifest follows the skills branch (#4 follow-up)**: after preparing the skills worktree, `runSkillsSync` now prefers the branch's own `skills-sync.manifest.json` and only falls back to the main-worktree copy when the branch has no manifest yet (first sync); an empty branch manifest means no skills are synced. When the main worktree is on another branch (e.g. `memory-global`), the root `skills-sync.manifest.json` is an ignored untracked file whose content drifts with local history; previously that stale copy could be pushed back to the skills track. When the branch manifest exists it is mirrored back to the main worktree (failures are non-fatal).
+- **Client startup probes skip disabled endpoints**: the seven probes that intentionally return 404 when a feature is off (`/memory-evolve/api/notifications/unread`, etc.) now read the always-200 `/memory-evolve/api/config` and gate on each feature switch; disabled tabs are still not registered, and the browser console no longer logs seven 404s at startup.
+
+### Tests
+
+- `tests/recall.test.js` covers trigger/link priority, budget truncation, zero-hit traces and queryHash, visible sidecar errors, current-project KEY visibility, pre-step firing only on direct user text, report aggregation, and config validation.
+- `tests/skills-repo.test.js` adds two cases for the skills-branch manifest being authoritative and an empty branch manifest skipping sync.
+
 ## 2026-12-29 · v0.11.2
 
 ### Fixed

@@ -1,5 +1,22 @@
 # 更新日志（Changelog）
 
+## 未发布
+
+### 新增
+
+- **记忆召回层（默认启用）**：`agent/pre-step` 对每条直接用户消息运行触发词 + 一跳双向链接召回，命中的短摘录按 `recallMaxEntries` / `recallExcerptChars` / `recallBudgetChars` 预算追加为一条插件消息；不修改全量快照与记忆正本。sidecar 位于 `<memoryDir>/recall/{triggers.json,links.json}`；每次检索（含零命中）追加一条不含原话的 trace 到 `<memoryDir>/recall/trace.jsonl`。新增 `recallEnabled`（`true`）及预算配置；新增 `scripts/recall-report.mjs` 读取每周召回读数。文档见 `docs/recall.md`。
+
+### 修复
+
+- **审阅到期提醒改走独立小消息**：`memory:snapshot` 不再因 `dueWarning` 改变文本；到达 `reviewInterval` 后由 `agent/pre-step` 的 `installReviewDueReminder` 追加一条 `plugin:dsh-memory-evolve` 来源的小消息（每个用户回合最多一次，`memory_review_status complete` 复位后停止）。避免每到审阅周期就把整份 runtime-context 快照重发。`tests/plugin.test.js` 改为断言 due / not-due 的 `renderSnapshot` 输出逐字节相同，并覆盖提醒消息。
+- **`skills-global` 技能清单以技能轨分支为权威（#4 后续）**：`runSkillsSync` 建好技能 worktree 后优先读取分支内的 `skills-sync.manifest.json`，只有分支尚无清单（首次同步）才回退到主工作树那份；分支清单为空则视为不同步。主工作树停在 memory-global 等其它分支时，仓库根 `skills-sync.manifest.json` 是被忽略的未跟踪文件，内容会随本机历史漂移，此前会误把旧清单推回技能轨。分支清单存在时回写主工作树作镜像（失败不阻断）。
+- **客户端启动探测不再请求未启用端点**：`/memory-evolve/api/notifications/unread` 等 7 个“功能关闭时返回 404”的探测改为统一读取始终 200 的 `/memory-evolve/api/config`，按各功能开关门控；未启用功能仍不注册 Tab，浏览器 console 不再出现 7 条 404 噪声。
+
+### 测试
+
+- `tests/recall.test.js` 覆盖触发词/双向链接优先级、预算截断、零命中 trace 与 queryHash、sidecar 错误可见、当前项目 KEY 可见性、pre-step 只在直接用户消息触发、报告汇总与配置校验。
+- `tests/skills-repo.test.js` 新增技能清单分支权威与分支空清单跳过两例。
+
 ## 2026-12-29 · v0.11.2
 
 ### 修复
